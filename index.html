@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elly Baado: your turn, from your phone</title>
+<meta name="description" content="People take a number from their phone, and you call the next one with a button.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file: https://cdn.jsdelivr.net; style-src 'self' file: 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' file: data:; connect-src 'self' https://*.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23103c3a'/%3E%3Cpath d='M6 9h20M6 16h14M6 23h8' stroke='%23fff' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<script src="js/theme.js"></script>
+</head>
+<body class="app" data-title="liveTitle">
+<header class="site-header">
+  <button type="button" class="side-button" data-side><i class="burger" aria-hidden="true"></i><span></span></button>
+  <a class="brand" href="index.html" data-t-label="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path class="l1" d="M4 8h24"/><path class="l2" d="M4 16h17"/><path class="l3" d="M4 24h10"/></svg>
+    <span data-t="brand"></span>
+  </a>
+  <div class="tools">
+    <button id="lang" class="switch" type="button" dir="ltr"><span lang="en">EN</span><span lang="ar">عربي</span></button>
+    <button id="theme" class="icon" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/><g class="sun"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3 7 7M17 17l1.7 1.7M18.7 5.3 17 7M7 17l-1.7 1.7"/></g></svg>
+    </button>
+    <button id="account-button" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20.5c1-4 4.200-6 8-6s7 2 8 6"/></svg><span></span></button>
+  </div>
+</header>
+
+<main>
+  <div id="live" class="wrap"></div>
+  <section id="planner" class="wrap"></section>
+</main>
+
+<dialog id="side" data-t-label="sections"></dialog>
+<dialog id="account" aria-labelledby="account-title"></dialog>
+<script src="js/heap.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/live-text.js"></script>
+<script src="js/views.js"></script>
+<script src="js/basira.js"></script>
+<script src="js/support-config.js"></script>
+<script src="js/shell.js"></script>
+<script src="js/accounts-config.js"></script>
+<script src="js/account.js"></script>
+<script src="js/insights.js"></script>
+<script src="js/live-trial.js"></script>
+<script src="js/away.js"></script>
+<script src="js/before.js"></script>
+<script src="js/live.js"></script>
+</body>
+</html>
