@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>سجّل أرقام اللي بعده</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0a2524; color: #eef5f3; font: 1.05rem/1.7 "Readex Pro", "Segoe UI", Tahoma, sans-serif; }
+  main { max-width: 46rem; margin: 0 auto; padding: 2rem 1.2rem 4rem; display: grid; gap: 1.3rem; }
+  h1 { margin: 0; font-size: 1.8rem; line-height: 1.3; }
+  p { margin: 0; }
+  .card { background: #fff; color: #12302f; border-radius: 1rem; padding: 1.5rem; text-align: center; display: grid; gap: .8rem; border: .4rem solid #fff; }
+  .card.hearing { border-color: #ffd65c; }
+  #word { font-size: clamp(3rem, 14vw, 6rem); font-weight: 700; line-height: 1.4; }
+  #level { height: .8rem; background: #dfe9e6; border-radius: .4rem; overflow: hidden; }
+  #level i { display: block; height: 100%; width: 0; background: #1fa391; }
+  .row { display: flex; flex-wrap: wrap; gap: .7rem; }
+  button { font: inherit; font-weight: 600; min-height: 2.9rem; padding: .4rem 1.2rem; border-radius: .6rem; border: 1px solid #6b8c88; background: transparent; color: inherit; cursor: pointer; }
+  button.main { background: #ffd65c; border-color: #ffd65c; color: #12302f; }
+  button:focus-visible { outline: 3px solid #ffd65c; outline-offset: 2px; }
+  button:disabled { opacity: .45; cursor: default; }
+  h2 { margin: .5rem 0 0; font-size: 1.2rem; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: .5rem; }
+  li { display: flex; align-items: center; gap: .4rem; background: #143a38; border-radius: .6rem; padding: .35rem .8rem; }
+  li b { flex: 1; }
+  li button { min-height: 2.2rem; padding: .1rem .7rem; font-size: .9rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>سجّل أرقام اللي بعده بصوتك</h1>
+  <p>اقعد في مكان هادي، ودوس ابدأ. كل كلمة تظهر، قولها مرة واحدة بطريقتك العادية واسكت، والصفحة هتسجّلها وتنقلك للي بعدها. التسجيل بيفضل على جهازك.</p>
+  <section class="card" id="card"><p id="count"></p><div id="word">...</div><div id="level"><i></i></div><p id="note" role="status"></p></section>
+  <div class="row"><button class="main" id="go">ابدأ</button><button id="back">أعد الكلمة اللي فاتت</button><button id="hear">اسمع مثال: رقم 125، شباك 3</button></div>
+  <section id="review" hidden><h2>اللي اتسجّل</h2><ul id="list"></ul></section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id), RATE = 24000;
+let words = [], done = new Set(), at = 0, only = false, on = false, context, stream, node;
+// What the microphone is doing now
+let ring = [], take = [], noise = 0, heard = 0, quiet = 0, calm = 0, saving = false;
+
+function show(note = "") {
+  const left = words.length - done.size, all = !left && !only;
+  $("word").textContent = all && !on ? "خلصت" : words[at][1];
+  $("count").textContent = `اتسجّل ${done.size} من ${words.length}`;
+  $("note").textContent = note || (on ? "قول الكلمة" : all ? "اسمع الكلمات تحت، ولو كله تمام ارجع قول إنك خلصت." : "");
+  $("go").textContent = on ? "وقّف" : done.size && left ? "كمّل" : "ابدأ";
+  $("go").disabled = all && !on;
+  $("back").disabled = at === 0;
+  $("hear").disabled = !["p", "h1", "n5", "a20", "c", "n3"].every((k) => done.has(k));
+  $("review").hidden = !done.size;
+  $("list").replaceChildren(...words.map(([key, word], i) => {
+    if (!done.has(key)) return null;
+    const item = document.createElement("li"), name = document.createElement("b"), play = document.createElement("button"), again = document.createElement("button");
+    name.textContent = word; play.textContent = "اسمع"; again.textContent = "أعد";
+    play.onclick = () => hear([key]);
+    again.onclick = () => { at = i; only = true; if (on) listen(); else start(); show(); scrollTo({ top: 0, behavior: "smooth" }); };
+    item.append(name, play, again);
+    return item;
+  }).filter(Boolean));
+}
+function listen() { ring = []; take = []; heard = quiet = calm = 0; saving = false; }
+
+async function start() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: true, autoGainControl: false } });
+  } catch {
+    return show("المتصفح مش واصل للميكروفون. اسمحله بيه، أو افتح الصفحة دي في Chrome.");
+  }
+  context = new AudioContext({ sampleRate: RATE });
+  node = context.createScriptProcessor(1024, 1, 1);
+  node.onaudioprocess = (event) => hearing(event.inputBuffer.getChannelData(0).slice());
+  context.createMediaStreamSource(stream).connect(node).connect(context.destination);
+  noise = 0; on = true; listen(); show("ثانية سكوت");
+}
+function stop() {
+  on = only = false;
+  node?.disconnect(); stream?.getTracks().forEach((track) => track.stop()); context?.close();
+  $("card").classList.remove("hearing"); $("level").firstChild.style.width = 0;
+}
+
+// Starts just before the first sound and ends after half a second of quiet.
+function hearing(block) {
+  if (!on || saving) return;
+  const level = Math.sqrt(block.reduce((sum, x) => sum + x * x, 0) / block.length), seconds = block.length / RATE;
+  $("level").firstChild.style.width = `${Math.min(100, level * 500)}%`;
+  if (calm < 0.6) {   // learns the room first, and lets the last sound die away
+    calm += seconds; noise = noise ? noise * 0.8 + level * 0.2 : level;
+    if (calm >= 0.6) show();
+    return;
+  }
+  const loud = level > Math.max(0.003, noise * 3);
+  if (!take.length) {
+    ring.push(block); if (ring.length > 14) ring.shift();   // 0.6 seconds, so a soft start is kept
+    if (loud) { take = ring; ring = []; heard = seconds; quiet = 0; $("card").classList.add("hearing"); }
+    return;
+  }
+  take.push(block);
+  if (loud) { heard += seconds; quiet = 0; } else quiet += seconds;
+  if (quiet < 0.5 && take.length * seconds < 4) return;
+  $("card").classList.remove("hearing");
+  const top = take.reduce((m, b) => b.reduce((n, x) => Math.max(n, Math.abs(x)), m), 0);
+  if (quiet < 0.5) { listen(); return show("فيه دوشة حواليك. جرّب تاني."); }
+  if (heard < 0.12) return listen();   // a click, not a word
+  if (top > 0.99) { listen(); return show("الصوت عالي زيادة. ابعد شوية وقولها تاني."); }
+  save(take);
+}
+async function save(blocks) {
+  saving = true;
+  const [key] = words[at], size = blocks.reduce((sum, b) => sum + b.length, 0), view = new DataView(new ArrayBuffer(44 + size * 2));
+  const text = (where, s) => [...s].forEach((c, i) => view.setUint8(where + i, c.charCodeAt(0)));
+  text(0, "RIFF"); view.setUint32(4, 36 + size * 2, true); text(8, "WAVEfmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, RATE, true); view.setUint32(28, RATE * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true); text(36, "data"); view.setUint32(40, size * 2, true);
+  let i = 44;
+  for (const block of blocks) for (const x of block) { view.setInt16(i, Math.max(-1, Math.min(1, x)) * 32767, true); i += 2; }
+  const answer = await fetch(`/clip/${key}`, { method: "PUT", body: view.buffer }).catch(() => null);
+  if (!answer?.ok) { stop(); return show("التسجيل ما اتحفظش. اتأكد إن برنامج التسجيل لسه شغال."); }
+  done.add(key);
+  const next = words.findIndex(([k], n) => n > at && !done.has(k)), first = words.findIndex(([k]) => !done.has(k));
+  if (only || first < 0) stop();
+  if (first >= 0) at = next >= 0 ? next : first;
+  listen(); show();
+  calm = 1;   // the room is known by now, so the next word may start at once
+}
+async function hear(keys) {
+  if (on) stop();
+  const out = new AudioContext(); let when = out.currentTime + 0.1;
+  for (const key of keys) {
+    const buffer = await out.decodeAudioData(await (await fetch(`/clip/${key}?${Date.now()}`)).arrayBuffer()), d = buffer.getChannelData(0);
+    const top = d.reduce((m, x) => Math.max(m, Math.abs(x)), 0) * 0.04, first = d.findIndex((x) => Math.abs(x) > top) / RATE;
+    const last = d.findLastIndex((x) => Math.abs(x) > top) / RATE + 0.05, source = out.createBufferSource();
+    source.buffer = buffer; source.connect(out.destination);
+    when = Math.max(when, out.currentTime); source.start(when, Math.max(0, first - 0.02), last - first + 0.02); when += last - first + 0.05;
+  }
+  show();
+}
+$("go").onclick = () => { if (on) { stop(); show(); } else start(); };
+$("back").onclick = () => { at--; done.delete(words[at][0]); listen(); show(); };
+$("hear").onclick = () => hear(["p", "h1", "n5", "a20", "c", "n3"]);
+fetch("/words").then((r) => r.json()).then((all) => { words = all.words; done = new Set(all.done);
+  // ?again=n14,a1 asks for those words once more. The old ones stay until then.
+  for (const key of (new URLSearchParams(location.search).get("again") || "").split(",")) done.delete(key);
+  at = Math.max(0, words.findIndex(([k]) => !done.has(k))); show(); });
+</script>
+</body>
+</html>

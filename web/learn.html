@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elly Baado: how it works</title>
+<meta name="description" content="People take a number from their phone, and you call the next one with a button.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file: https://cdn.jsdelivr.net; style-src 'self' file: 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' file: data:; connect-src 'self' https://*.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23103c3a'/%3E%3Cpath d='M6 9h20M6 16h14M6 23h8' stroke='%23fff' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<script src="js/theme.js"></script>
+</head>
+<body data-title="docTitle">
+<header class="site-header">
+  <button type="button" class="side-button" data-side><i class="burger" aria-hidden="true"></i><span></span></button>
+  <a class="brand" href="index.html" data-t-label="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path class="l1" d="M4 8h24"/><path class="l2" d="M4 16h17"/><path class="l3" d="M4 24h10"/></svg>
+    <span data-t="brand"></span>
+  </a>
+  <nav data-t-label="navLabel">
+    <a href="#hall-section" data-t="navHall"></a>
+    <a href="#challenge" data-t="navChallenge"></a>
+    <a href="#compare" data-t="navCompare"></a>
+    <a href="#settings" data-t="navSettings"></a>
+    <a href="#heap" data-t="navHeap"></a>
+    <a href="#report" data-t="navReport"></a>
+  </nav>
+  <div class="tools">
+    <button id="lang" class="switch" type="button" dir="ltr"><span lang="en">EN</span><span lang="ar">عربي</span></button>
+    <button id="theme" class="icon" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/><g class="sun"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3 7 7M17 17l1.7 1.7M18.7 5.3 17 7M7 17l-1.7 1.7"/></g></svg>
+    </button>
+    <button id="account-button" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20.5c1-4 4.200-6 8-6s7 2 8 6"/></svg><span></span></button>
+  </div>
+</header>
+
+<main>
+  <section id="top" class="hero">
+    <canvas aria-hidden="true"></canvas>
+    <div class="wrap">
+      <div class="hero-text">
+        <h1 data-t="title"></h1>
+        <p data-t="lead"></p>
+        <div class="actions">
+          <a class="button light" href="#hall-section" data-t="heroTry"></a>
+          <a class="button" href="index.html" data-t="heroLive"></a>
+        </div>
+      </div>
+      <div class="hero-stage"><div id="hero-board" data-t-label="heroBoard" role="group"></div></div>
+    </div>
+  </section>
+
+  <nav class="directory wrap" data-t-label="navLabel">
+    <a href="#challenge"><strong data-t="navChallenge"></strong><span data-t="dirChallenge"></span></a>
+    <a href="#compare"><strong data-t="dirRaceName"></strong><span data-t="dirRace"></span></a>
+    <a href="#finder-section"><strong data-t="finderTitle"></strong><span data-t="dirFinder"></span></a>
+    <a href="#heap"><strong data-t="heapTitle"></strong><span data-t="dirHeap"></span></a>
+  </nav>
+
+  <section id="hall-section" class="intro wrap">
+    <h2 data-t="hallTitle"></h2>
+    <p data-t="hallLead"></p>
+    <button id="guide-button" type="button" aria-expanded="false" aria-controls="guide" data-t="guideStart"></button>
+  </section>
+
+  <section id="hall" class="wrap" data-t-label="hallLabel">
+    <div class="board">
+      <dl>
+        <div><dt data-t="minute"></dt><dd id="s-minute"></dd></div>
+        <div><dt data-t="waiting"></dt><dd id="s-waiting"></dd></div>
+        <div><dt data-t="served"></dt><dd id="s-served"></dd></div>
+        <div><dt data-t="avgWait"></dt><dd id="s-average"></dd></div>
+      </dl>
+      <div class="controls">
+        <button id="play" class="primary" type="button"></button>
+        <button id="step" type="button" data-t="step"></button>
+        <label class="speed"><span data-t="speed"></span>
+          <select id="speed"></select>
+        </label>
+        <button id="new-day" type="button" data-t="newDay"></button>
+      </div>
+    </div>
+    <div class="situations">
+      <span id="situation-label" data-t="situation"></span>
+      <div id="situation" class="choices" role="group" aria-labelledby="situation-label"></div>
+    </div>
+    <div id="guide" class="guide" hidden></div>
+    <ol id="story" class="story" data-t-label="storyLabel"></ol>
+    <div class="floor">
+      <div id="lanes" class="lanes"></div>
+      <div id="counters" class="counters" data-t-label="countersLabel"></div>
+    </div>
+    <ul class="key-list">
+      <li><span class="ticket sample" aria-hidden="true"><b>7</b><span>4.5</span></span><span data-t="keyTicket"></span></li>
+      <li><span class="ticket sample next" aria-hidden="true"><b>7</b><span>5.8</span></span><span data-t="keyNext"></span></li>
+      <li><span class="ticket sample boosted" aria-hidden="true"><b>7</b><span>9.1</span></span><span data-t="keyBoosted"></span></li>
+    </ul>
+    <div class="hall-foot"><p id="hall-status" class="status" role="status"></p><div><button id="copy-day" class="quiet" type="button" data-t="copyDay"></button></div></div>
+  </section>
+
+  <section class="wrap under-hall">
+    <div>
+      <h2 id="why-title"></h2>
+      <div id="why"></div>
+    </div>
+    <form id="add-form">
+      <h2 data-t="addTitle"></h2>
+      <fieldset>
+        <legend data-t="service"></legend>
+        <div class="choices" id="add-type"></div>
+      </fieldset>
+      <fieldset>
+        <legend data-t="urgency"></legend>
+        <div class="choices numbers" id="add-urgency"></div>
+        <p class="hint" data-t="urgencyHint"></p>
+      </fieldset>
+      <p id="add-preview" class="preview"></p>
+      <button class="primary" type="submit" data-t="addButton"></button>
+    </form>
+    <div>
+      <h2 data-t="logTitle"></h2>
+      <ol id="log" class="log"></ol>
+    </div>
+  </section>
+
+  <section id="challenge">
+    <div class="wrap">
+      <div class="prose">
+        <h2 data-t="challengeTitle"></h2>
+        <p data-t="challengeLead"></p>
+        <p class="rules" data-t="challengeRules"></p>
+      </div>
+      <div id="challenge-view"></div>
+    </div>
+  </section>
+
+  <section id="compare" class="band">
+    <div class="wrap">
+      <div class="prose"><h2 data-t="compareTitle"></h2><h3 data-t="raceTitle"></h3><p data-t="raceLead"></p></div>
+      <div id="race"></div>
+    </div>
+    <div class="wrap two">
+      <div class="prose">
+        <h3 data-t="averagesTitle"></h3>
+        <p id="compare-text"></p>
+        <p class="hint" data-t="compareNote"></p>
+      </div>
+      <figure id="compare-chart"></figure>
+    </div>
+  </section>
+
+  <section id="settings" class="wrap">
+    <div class="heading-row">
+      <div class="prose"><h2 data-t="settingsTitle"></h2><p data-t="settingsLead"></p></div>
+      <button id="reset" type="button" data-t="reset"></button>
+    </div>
+    <fieldset class="services">
+      <legend data-t="servicesTitle"></legend>
+      <div id="service-set" class="choices"></div>
+      <div id="service-names"></div>
+      <p class="hint" data-t="servicesHint"></p>
+    </fieldset>
+    <div id="settings-form" class="settings"></div>
+    <div class="finder" id="finder-section">
+      <div class="prose"><h3 data-t="finderTitle"></h3><p data-t="finderLead"></p></div>
+      <div id="finder"></div>
+    </div>
+  </section>
+
+  <section id="data" class="band">
+    <div class="wrap">
+      <div class="prose"><h2 data-t="dataTitle"></h2><p data-t="dataLead"></p></div>
+      <div id="data-view"></div>
+    </div>
+  </section>
+
+  <section id="heap">
+    <div class="wrap">
+      <div class="heading-row">
+        <div class="prose"><h2 data-t="heapTitle"></h2><p data-t="heapLead"></p></div>
+        <div class="choices" id="heap-type" role="group" data-t-label="heapChoose"></div>
+      </div>
+      <div id="heap-view"></div>
+      <table class="costs">
+        <thead><tr><th data-t="operation"></th><th data-t="heapCost"></th><th data-t="listCost"></th></tr></thead>
+        <tbody>
+          <tr><td data-t="opAdd"></td><td><bdi>O(log n)</bdi></td><td><bdi>O(n)</bdi></td></tr>
+          <tr><td data-t="opNext"></td><td><bdi>O(1)</bdi></td><td><bdi>O(1)</bdi></td></tr>
+          <tr><td data-t="opServe"></td><td><bdi>O(log n)</bdi></td><td><bdi>O(n)</bdi></td></tr>
+          <tr><td data-t="opRescore"></td><td><bdi>O(n)</bdi></td><td><bdi>O(n log n)</bdi></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="report" class="band"><div class="wrap">
+    <div class="heading-row">
+      <div class="prose"><h2 data-t="reportTitle"></h2><p id="report-text"></p></div>
+      <div class="filters">
+        <label><span data-t="show"></span><select id="report-type"></select></label>
+        <label><span data-t="sort"></span><select id="report-sort"></select></label>
+        <button id="csv" type="button" data-t="csv"></button>
+        <span id="report-basira"></span>
+      </div>
+    </div>
+    <div class="table-scroll"><table id="report-table"></table></div>
+    <button id="report-more" type="button"></button>
+  </div></section>
+</main>
+
+<footer class="wrap">
+  <p data-t="footer"></p>
+  <a href="https://github.com/Mohamed-eladawi" data-t="github"></a>
+</footer>
+
+<dialog id="side" data-t-label="sections"></dialog>
+<dialog id="account" aria-labelledby="account-title"></dialog>
+
+<script src="js/heap.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/live-text.js"></script>
+<script src="js/views.js"></script>
+<script src="js/basira.js"></script>
+<script src="js/support-config.js"></script>
+<script src="js/shell.js"></script>
+<script src="js/heap-lab.js"></script>
+<script src="js/realdata.js"></script>
+<script src="js/share.js"></script>
+<script src="js/challenge.js"></script>
+<script src="js/race.js"></script>
+<script src="js/finder.js"></script>
+<script src="js/accounts-config.js"></script>
+<script src="js/account.js"></script>
+<script src="js/guide.js"></script>
+<script src="js/hero.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
