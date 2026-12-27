@@ -184,7 +184,7 @@
   const offices = SQ.createOffices({
     get t() { return t; }, get L() { return L; }, get data() { return data; }, get secret() { return secret; }, get booking() { return booking; }, get user() { return user; }, account, code, onTrial,
     act, button, choices, select, confirming, fold: (...args) => fold(...args), link: (query, label, cls) => link(query, label, cls), draw, refresh, keepBooking, download: SQ.download, remind: () => (onTrial ? null : drawAlert()),
-    ask: (key) => { sure = key; draw(true); }, fail: (key) => { problem = key; draw(true); }, closeFold: () => { opened = null; },
+    ask: (key) => { sure = key; draw(true); }, fail: (key) => { problem = key; draw(true); }, closeFold: () => { opened = null; }, office: () => isOffice(), sort: () => kindOf(data),
     waitText: () => (problem ? "" : onTrial || connected ? t.account.wait : t.account.notReady),
     loadSlots: () => { slots = null; rpc("free_slots", { p_code: code }).then((list) => { slots = list; draw(true); }).catch((error) => { problem = reason(error); draw(true); }); },
   });
@@ -202,7 +202,7 @@
   // how it stands now, because the staff may have called or closed it meanwhile.
   function keepTicket(x, at) {
     const over = !["waiting", "called", "missed"].includes(x.status) || (x.status === "missed" && x.now - x.joined > 12 * 3600000);
-    SQ.store.set("my-ticket", over ? "" : JSON.stringify({ code: at, name: x.name, number: x.number, status: x.status, ahead: x.ahead, counter: x.counter }));
+    SQ.store.set("my-ticket", over ? "" : JSON.stringify({ code: at, name: x.name, number: x.number, status: x.status, ahead: x.ahead, counter: x.counter, service: x.service }));
   }
   function keptTicket() {
     try { const kept = JSON.parse(SQ.store.get("my-ticket")); return kept?.code ? kept : null; } catch { return null; }
@@ -220,7 +220,7 @@
   function myTicket() {
     const kept = keptTicket();
     if (!kept) return null;
-    const now = { waiting: L.ahead(kept.ahead), called: `${L.yourTurn}. ${L.goTo(kept.counter)}`, missed: L.youMissed }[kept.status];
+    const now = { waiting: L.ahead(kept.ahead), called: `${L.yourTurn}. ${whereTo(kept, kept.counter)}`, missed: L.youMissed }[kept.status];
     return el("p", { class: kept.status === "called" ? "my-ticket called" : "my-ticket", role: "status" }, el("span", {}, L.haveTicket(kept.number, kept.name), " ", now), link({ join: kept.code }, L.backToTicket));
   }
 
@@ -261,17 +261,30 @@
       input.addEventListener("input", () => onInput(input.value));
       return el("label", { class: "field" }, el("span", {}, label), input);
     };
+    const sort = SQ.placeKind(form.name), usual = (form.kind === "queue" && group !== undefined && L.sorts[sort]?.services) || [];
+    const rename = (v) => {
+      form.name = v;
+      const kind = group !== undefined && SQ.byAppointment(v) ? "booking" : "queue";
+      const turned = !form.picked && kind !== form.kind;
+      if (turned) Object.assign(form, { kind, service: "one" });
+      if (turned || SQ.placeKind(v) !== sort) draw(true);
+    };
     const add = el("form", { class: "place-form" },
-      text("place-name", L.placeName, form.name, (v) => { form.name = v; }, "", 60), el("small", { class: "hint" }, L.placeNameHint),
-      group === undefined ? null : el("fieldset", {}, el("legend", {}, L.kindAsk), choices("kind", Object.entries(L.kinds), form.kind, (v) => { form.kind = v; form.service = "one"; draw(true); }), el("p", { class: "hint" }, L.kindNote[form.kind])),
-      form.kind === "booking" ? null : el("fieldset", {}, el("legend", {}, L.splitAsk), choices("split", [["no", L.splitNo], ["yes", L.splitYes]], form.service === "one" ? "no" : "yes", (v) => { form.service = v === "no" ? "one" : "clinic"; draw(true); })),
+      text("place-name", L.placeName, form.name, rename, "", 60), el("small", { class: "hint" }, L.placeNameHint),
+      el("p", { class: "guess", role: "status" }, sort ? el("b", {}, L.guess.is(L.sorts[sort].name)) : L.guess.unknown, usual.length ? el("span", {}, L.guess.services(usual.join(t.dir === "rtl" ? "، " : ", "))) : null),
+      group === undefined ? null : el("fieldset", {}, el("legend", {}, L.kindAsk), choices("kind", Object.entries(L.kinds), form.kind, (v) => { form.kind = v; form.picked = true; form.service = "one"; draw(true); }), el("p", { class: "hint" }, L.kindNote[form.kind])),
+      form.kind === "booking" ? null : el("fieldset", {}, el("legend", {}, L.splitAsk), choices("split", [["no", L.splitNo], ["yes", L.splitYes]], form.service === "one" ? "no" : "yes", (v) => { form.service = v === "no" ? "one" : { clinic: "clinic", office: "office", campus: "office" }[sort] || "custom"; draw(true); })),
       form.service === "one" ? null : el("fieldset", {}, el("legend", {}, t.servicesTitle), choices("set", sets.map((k) => [k, t.services[k][0]]), form.service, (v) => { form.service = v; draw(true); })),
       ...(form.service === "one" ? [] : form.service === "custom" ? [0, 1, 2].map((i) => text(`line-${i}`, `${i + 1}`, form.names[i], (v) => { form.names[i] = v; }, t.services.mixed[i + 1])) : [el("p", { class: "hint" }, t.services[form.service].slice(1).join(t.dir === "rtl" ? "، " : ", "))]),
       el("button", { type: "submit", class: "primary", disabled: busy }, L.create));
     add.addEventListener("submit", async (event) => {
       event.preventDefault();
       const lines = form.service === "one" ? oneLine() : form.service === "custom" ? form.names.map((name, i) => name.trim() || t.services.mixed[i + 1]) : t.services[form.service].slice(1);
-      act("create_place", { p_name: form.name.trim(), p_lines: lines, p_scores: form.service === "one" ? [0, 0, 0] : SQ.SERVICE_SCORES[form.service] || SQ.SERVICE_SCORES.mixed, ...(form.kind === "booking" && { p_kind: "booking" }) }, (made) => { location.href = page({ desk: made }); });
+      act("create_place", { p_name: form.name.trim(), p_lines: lines, p_scores: form.service === "one" ? [0, 0, 0] : SQ.SERVICE_SCORES[form.service] || SQ.SERVICE_SCORES.mixed, ...(form.kind === "booking" && { p_kind: "booking" }) }, async (made) => {
+        // The place works without these, so a failure here does not stop it.
+        if (usual.length) await rpc("set_details", { p_code: made, p_hours: null, p_help: null, p_listed: true, p_domain: null, p_services: usual.map((name) => ({ name, papers: [] })) }).catch(() => {});
+        location.href = page({ desk: made });
+      });
     });
     if (!places) return [el("p", {}, t.account.wait)];
     const list = places.length ? el("ul", { class: "places" }, ...places.map((p) => el("li", {}, el("a", { href: page({ desk: p.code }) }, el("b", {}, p.name), el("span", {}, L.waitingN(p.waiting)))))) : null;
@@ -324,7 +337,7 @@
       drawReports(rate),
       ...(tab === "share" ? [drawShare()] : tab === "place" ? drawPlace(owner, total, order.length) : booked ? offices.diary() : [
         el("section", { class: "now" },
-          el("div", { class: "now-at" }, el("span", {}, L.iAm), select("counter", L.iAm, Array.from({ length: 12 }, (_, i) => [i + 1, L.counterN(i + 1)]), counter, (v) => { counter = Number(v); SQ.store.set("counter", v); draw(true); })),
+          el("div", { class: "now-at" }, el("span", {}, L.iAm), select("counter", L.iAm, Array.from({ length: 12 }, (_, i) => [i + 1, station(i + 1)]), counter, (v) => { counter = Number(v); SQ.store.set("counter", v); draw(true); })),
           here ? el("div", { class: `now-ticket ${here.kind}` }, el("span", {}, L.nowHere), el("b", {}, String(here.number)), here.person ? el("strong", { dir: "auto" }, here.person) : null, here.service ? el("span", {}, here.service) : null) : el("p", { class: "now-free" }, order.length ? L.free : L.nobody),
           el("div", { class: "actions" },
             button("next", here ? L.callNext : L.callFirst, () => act("call_next", { p_code: code, p_counter: counter }), { class: "light big", disabled: order.length === 0 }),
@@ -356,7 +369,17 @@
     head.setAttribute("aria-expanded", String(isOpen));
     return el("section", { class: "fold" }, el("h2", {}, head), isOpen ? el("div", { class: "fold-body" }, body()) : null);
   }
+  let asOffice = false;   // the owner asked for the settings that only offices need
+  // What the place is, read from its name and services, and the words that go with it.
+  const kindOf = (place) => SQ.placeKind(place.name, place.services);
+  const isOffice = () => asOffice || SQ.isOffice(data) || ["campus", "office"].includes(kindOf(data));
+  const station = (n) => (L.sorts[kindOf(data)]?.station || L.counterN)(n);
+  function whereTo(place, n) {
+    const words = L.sorts[kindOf(place)] || {};
+    return words.ready ? (SQ.toCollect(place.service) ? words.collect : words.ready) : (words.goTo || L.goTo)(n);
+  }
   function drawPlace(owner, total, waitingNow) {
+    const office = isOffice(), sort = kindOf(data);
     const booked = data.kind === "booking", taking = booked ? data.open : SQ.isOpen(data, data.now);
     return [
       booked ? null : el("dl", { class: "totals" }, total(L.joinedToday, data.joined), total(t.waiting, waitingNow), total(t.served, data.served), total(t.avgWait, data.average === null ? "0" : t.min(Math.round(data.average)))),
@@ -366,15 +389,16 @@
         ...(owner ? [
           fold("settings", L.settings, drawSettings, () => { settings = { name: data.name, lines: [...data.lines], rule: ruleInUse() }; }),
           data.kind ? fold("hours", L.hours.title, offices.hoursForm, offices.reset) : null,
-          data.kind === "queue" ? fold("services", L.papers.edit, offices.servicesForm, offices.reset) : null,
-          data.kind ? fold("access", L.access.title, offices.accessForm, offices.reset) : null,
-          data.kind && !onTrial && !data.group?.own ? fold("join", L.join.title, offices.joinForm) : null,
+          data.kind === "queue" ? fold("services", office ? L.papers.edit : L.papers.plain, offices.servicesForm, offices.reset) : null,
+          data.kind && office ? fold("access", L.access.title, offices.accessForm, offices.reset) : null,
+          data.kind && (asOffice || SQ.isOffice(data) || sort === "campus") && !onTrial && !data.group?.own ? fold("join", L.join.title, offices.joinForm) : null,
           onTrial ? null : fold("staff", L.staff.title, drawStaff, openStaff),
           fold("end", L.endDay, drawEnd, () => { summary = null; if (data.joined || data.day > 1) openSummary(); }),
           booked ? null : fold("before", L.before.title, drawBefore),
         ] : []),
       ].filter(Boolean)),
-    ];
+      owner && data.kind && !office && (!sort || sort === "clinic") ? el("div", { class: "for-offices" }, button("as-office", L.papers.official, () => { asOffice = true; draw(true); }, { class: "quiet" }), el("p", { class: "hint" }, L.papers.officialNote)) : null,
+    ].filter(Boolean);
   }
 
   // People who say their case is urgent. This stays on top until someone has looked.
@@ -397,7 +421,7 @@
     return el("div", {}, el("div", { class: "table-scroll" }, el("table", { class: "today" },
       el("thead", {}, el("tr", {}, ...L.todayCols.filter((_, i) => i !== 2 || split()).map((name) => el("th", {}, name)))),
       el("tbody", {}, ...rows.map((x) => el("tr", {}, el("td", {}, el("b", {}, String(x.number))), el("td", {}, clockTime(x.joined)), split() ? el("td", {}, el("i", { class: `dot ${x.kind}` }), lineName(x.kind)) : null,
-        el("td", {}, t.min(minutes(x.joined, x.called || x.finished || data.now))), el("td", {}, x.status === "called" ? L.counterN(x.counter) : L.status[x.status])))))),
+        el("td", {}, t.min(minutes(x.joined, x.called || x.finished || data.now))), el("td", {}, x.status === "called" ? station(x.counter) : L.status[x.status])))))),
       people.length > 8 ? button("today-all", showAll ? t.showLess : t.showAll(people.length), () => { showAll = !showAll; draw(true); }, { class: "quiet" }) : null);
   }
 
@@ -534,7 +558,7 @@
     }
     const again = button("again", L.again, () => { secret = data = lastStatus = null; SQ.store.set(`ticket-${code}`, ""); refresh(); });
     const ticket = (cls, ...inside) => el("div", { class: `phone-ticket ${cls}` }, el("span", {}, data.name), el("small", {}, L.yourNumber), el("b", {}, String(data.number)), ...inside);
-    if (data.status === "called") return [ticket("called", el("strong", { role: "alert" }, L.yourTurn), el("strong", {}, L.goTo(data.counter)))];
+    if (data.status === "called") return [ticket("called", el("strong", { role: "alert" }, L.yourTurn), el("strong", {}, whereTo(data, data.counter)))];
     if (data.status !== "waiting") return [ticket("over", el("span", {}, { done: L.thanks, missed: L.youMissed, left: L.youLeft, moved: L.status.moved }[data.status])), data.status === "done" ? drawStars() : null, data.status === "missed" ? null : again];
     const mine = SQ.liveOrder([{ ...data, hold: null }], data, data.now)[0].parts;
     const rows = ["urgency", "waiting", "service", "boost"].filter((k) => mine[k] > 0);
@@ -584,7 +608,7 @@
 
   // Telling the staff is separate from taking a number, and never moves anyone by itself.
   function drawUrgent() {
-    if (data.urgency === 5) return null;
+    if (data.urgency === 5 || (!data.asked && ["food", "salon", "shop"].includes(kindOf(data)))) return null;
     const danger = el("p", {}, L.urgentDanger);
     if (data.asked) return el("section", { class: "urgent sent", role: "status" }, el("b", {}, L.urgentSent), danger);
     if (data.asked_at && data.now - data.asked_at < 300000) return el("section", { class: "urgent", role: "status" }, el("b", {}, L.urgentSeen), danger);
@@ -600,7 +624,7 @@
       el("div", { class: "screen-head" }, el("h1", {}, data.name), button("voice", voice ? L.quiet : L.announce, toggleVoice)),
       voice ? el("p", { role: "status" }, noVoice ? L.noVoice : L.voiceOn) : null,
       el("div", { class: "screen" },
-        el("section", {}, el("h2", {}, L.called), data.called.length ? el("ul", { class: "calls" }, ...data.called.map((c) => el("li", { class: c.kind }, el("b", {}, String(c.number)), el("span", {}, L.counterN(c.counter))))) : el("p", {}, L.nobodyCalled)),
+        el("section", {}, el("h2", {}, L.called), data.called.length ? el("ul", { class: "calls" }, ...data.called.map((c) => el("li", { class: c.kind }, el("b", {}, String(c.number)), el("span", {}, L.sorts[kindOf(data)]?.hall || station(c.counter))))) : el("p", {}, L.nobodyCalled)),
         el("section", { class: "upcoming" }, el("h2", {}, L.next), el("ol", {}, ...data.next.map((c) => el("li", { class: c.kind }, String(c.number)))), el("p", {}, L.waitingN(data.waiting)),
           onTrial || !data.open ? null : el("div", { class: "poster" }, qr(joinUrl()), el("span", {}, L.scan), el("span", {}, L.orCode(code))))),
     ];
@@ -650,6 +674,8 @@
     })().catch((error) => { delete clips[lang]; throw error; });
     return clips[lang];
   }
+  // The recording knows only "counter". Rooms, chairs and tables are on the screen instead.
+  const atCounter = () => !L.sorts[kindOf(data)]?.station && !L.sorts[kindOf(data)]?.hall;
   async function speakCall({ number, counter }) {
     const lang = spokenLang();
     if (lang === "ar" && number <= 999) {
@@ -658,7 +684,7 @@
         if (!voice) return;
         if (audio.currentTime > freeAt) playing = [];
         let at = Math.max(audio.currentTime + 0.05, freeAt);
-        for (const name of ["p", ...SQ.numberWords(number, lang), "c", ...SQ.numberWords(counter, lang), null]) {
+        for (const name of ["p", ...SQ.numberWords(number, lang), ...(atCounter() ? ["c", ...SQ.numberWords(counter, lang)] : []), null]) {
           if (!name) { at += 0.5; continue; }
           if (name === "c") at += 0.25;
           const [start, length] = index[name], source = audio.createBufferSource();
@@ -679,7 +705,7 @@
     // Waits for the bell, and stays quiet if the sound was turned off meanwhile.
     await new Promise((done) => setTimeout(done, audio ? Math.max(0, freeAt - audio.currentTime) * 1000 : 0));
     if (!voice) return;
-    speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(L.say(number, counter)), { voice: match || null, lang: match?.lang || lang, rate: 0.9,
+    speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(atCounter() ? L.say(number, counter) : L.sayOnly(number)), { voice: match || null, lang: match?.lang || lang, rate: 0.9,
       onerror: (event) => { if (!["canceled", "interrupted"].includes(event.error)) failed(); } }));
   }
   function ring() {

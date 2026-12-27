@@ -165,6 +165,13 @@
     && !SQ.isOpen({ open: true, hours: week }, sunday + 49 * 3600000) && !SQ.isOpen({ open: false }, sunday) && SQ.isOpen({ open: true }, sunday));
   const hourRow = (hour, wait, days = 5) => ({ hour, wait, days, people: 20 });
   check("the quiet hour needs enough days", SQ.quietHour([hourRow(9, 5), hourRow(11, 15), hourRow(14, 1, 2)]).hour === 9 && SQ.quietHour([hourRow(9, 5)]) === null && SQ.quietHour([hourRow(9, 5), hourRow(10, 6)]) === null);
+  const kinds = { "مطعم النور": "food", "مَطْعَم الجامعة": "food", "University Cafe": "food", "صالون حلاقة": "salon", "صالــون": "salon", "Ali's Barber": "salon", "عيادة د. أحمد": "clinic", "مستشفى الجامعة": "clinic", "Dr. Smith": "clinic", "صيدلية الشفاء": "pharmacy",
+    "شؤون الطلبة": "campus", "الخزنة": "campus", "كلية الهندسة": "campus", "Student affairs office": "campus", "بنك": "office", "Law office": "office", "مكتبة النور": "shop", "مكتب البريد": "office", "تجربة": null, "Nour": null, "": null };
+  const wrong = Object.entries(kinds).filter(([name, kind]) => SQ.placeKind(name) !== kind).map(([name]) => `${name}: ${SQ.placeKind(name)}`);
+  check(`a place is recognised from its name ${wrong.join(", ")}`, !wrong.length && SQ.placeKind("النور", [{ name: "قص شعر" }, { name: "حلاقة دقن" }]) === "salon");
+  check("appointments and takeaway are recognised", SQ.byAppointment("مواعيد الدعم النفسي") && SQ.byAppointment("Counselling") && !SQ.byAppointment("مطعم النور") && SQ.toCollect("تيك أواي") && SQ.toCollect("Takeaway") && !SQ.toCollect("ترابيزة لـ4") && !SQ.toCollect(null));
+  check("a shop does not see the settings for offices", !SQ.isOffice({ domain: null, group: null, help: null, services: [{ name: "Haircut", papers: [] }] })
+    && [{ domain: "a.edu" }, { group: { name: "A" } }, { help: "" }, { services: [{ name: "A", papers: ["ID"] }] }].every(SQ.isOffice));
   const kept = SQ.liveOrder([{ ...line(1, 2, 9), hold: 1e9 + 1 }, line(2, 2, 5)], board, 1e9), back = SQ.liveOrder([{ ...line(1, 2, 9), hold: 1e9 }, line(2, 2, 5)], board, 1e9);
   check("someone who is late is passed over, then gets their place back", kept.map((x) => x.id).join() === "2" && back.map((x) => x.id).join() === "1,2");
   check("the calendar file does not name the place", /DTSTART:20260104T\d{6}Z/.test(SQ.calendarFile({ at: sunday, every: 45, id: "a", title: "Appointment" })) && SQ.calendarFile({ at: sunday, every: 45, id: "a", title: "Appointment" }).includes("SUMMARY:Appointment"));

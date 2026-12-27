@@ -41,6 +41,9 @@ SQ.quietHour = function (rows) {
   return known.length >= 2 && known.at(-1).wait - known[0].wait >= 2 ? known[0] : null;
 };
 
+// Papers, email rules and a shared page are for universities and offices. A shop never needs to see them.
+SQ.isOffice = (place) => Boolean(place.domain || (place.group && !place.group.own) || typeof place.help === "string" || place.services?.some((s) => s.papers.length));
+
 // One office's last 30 days, for whoever runs all of them. Counts only, never names.
 SQ.officeReport = function (tickets) {
   const s = SQ.sumUp(tickets.filter((t) => !t.moved));

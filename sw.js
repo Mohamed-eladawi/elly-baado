@@ -9,14 +9,18 @@ self.addEventListener("fetch", (event) => {
   const { request } = event, url = new URL(request.url);
   const ours = url.origin === location.origin, shared = ["cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com"].includes(url.hostname);
   if (request.method !== "GET" || !(ours || shared)) return;   // never the queue's own data
-  const fresh = fetch(request);
+  // Asks the server every time, so an update never mixes old files with new ones.
+  const ask = !ours ? request : request.mode === "navigate" ? new Request(request.url, { cache: "no-cache", credentials: "same-origin" }) : new Request(request, { cache: "no-cache" });
+  // Waits for the whole file: a connection that drops halfway would leave a page without its style.
+  const fresh = fetch(ask).then(async (answer) => (ours && answer.status === 200 ? new Response(await answer.blob(), { headers: answer.headers }) : answer));
   event.waitUntil(fresh.then(async (answer) => {
     if (!(answer.status === 200 || answer.type === "opaque")) return;
     const copy = answer.clone();
     await (await caches.open(COPY)).put(ours ? url.origin + url.pathname : request, copy);
   }).catch(() => { /* no connection */ }));
   const kept = () => caches.open(COPY).then((copy) => copy.match(ours ? url.origin + url.pathname : request));
-  event.respondWith(Promise.race([fresh.then((answer) => answer.clone()), new Promise((_, no) => setTimeout(no, SLOW))]).catch(async () => (await kept()) || fresh));
+  const soon = fresh.then((answer) => { if (answer.status === 429 || answer.status >= 500) throw new Error("busy"); return answer.clone(); });
+  event.respondWith(Promise.race([soon, new Promise((_, no) => setTimeout(no, SLOW))]).catch(async () => (await kept()) || fresh.then((answer) => answer.clone())));
 });
 
 self.addEventListener("push", (event) => {

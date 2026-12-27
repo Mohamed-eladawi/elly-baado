@@ -11,3 +11,17 @@
     system.addEventListener("change", () => { if (!root.dataset.themeChosen) follow(); });
   }
 })();
+
+// A weak connection can lose the style file and leave the page bare, so it is asked for again.
+addEventListener("load", () => {
+  const link = document.querySelector('link[href^="css/style.css"]');
+  let left = 5;
+  const again = () => {
+    if (!link || getComputedStyle(document.documentElement).getPropertyValue("--arrived") || !left--) return;
+    const next = link.cloneNode();
+    next.href = `css/style.css?again=${Date.now()}`;
+    next.onload = next.onerror = () => setTimeout(again, 1000);
+    document.head.append(next);
+  };
+  again();
+});

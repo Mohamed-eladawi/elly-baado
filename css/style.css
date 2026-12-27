@@ -866,3 +866,9 @@ body[data-view="live"] #planner, body[data-view="planner"] #live { display: none
 .wait-bar .most { background: var(--ordinary-line); }
 @media (max-width: 620px) { .diary li { grid-template-columns: 5.4rem minmax(0, 1fr); } .diary li > .actions { grid-column: 1 / -1; } .diary li:is(.free, .closed) { grid-template-columns: 5.4rem minmax(0, 1fr) auto; } .diary li:is(.free, .closed) > .actions { grid-column: auto; } }
 #live > a.button { justify-self: start; }
+
+.for-offices { margin-block-start: 1.5rem; }
+.guess { display: grid; gap: .3rem; margin: 0; padding: .8rem 1rem; border-inline-start: 4px solid #ffd65c; background: var(--paper); }
+
+/* Stays last: js/theme.js reads it to know that the whole file arrived. */
+:root { --arrived: 1; }
