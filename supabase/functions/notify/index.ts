@@ -9,16 +9,20 @@ const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 1 
 const contact = Deno.env.get("SUPABASE_URL")!;
 const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
 
+// Restaurants, salons and clinics have tables, chairs and rooms. The ticket page says which.
+// web/js/place-kind.js has the full list of words.
+const noCounter = (place) => /مطعم|كافيه|كافي|كافتيريا|قهوة|صالون|حلاق|كوافير|عيادة|مستشف|دكتور|restaurant|cafe|coffee|salon|barber|clinic|hospital/i.test(place);
+
 const words = {
   ar: {
-    called: (x) => ({ title: `دورك جه: رقم ${x.number}`, body: `اتفضل على شباك ${x.counter} في ${x.place}` }),
+    called: (x) => ({ title: `دورك جه: رقم ${x.number}`, body: noCounter(x.place) ? `اتفضل في ${x.place}. افتح تذكرتك تعرف تروح فين.` : `اتفضل على شباك ${x.counter} في ${x.place}` }),
     near: (x) => ({ title: `دورك قرّب: رقم ${x.number}`, body: `${["إنت اللي بعده", "قدامك شخص واحد", "قدامك شخصين"][x.ahead]} في ${x.place}. ارجع دلوقتي.` }),
     // Appointments never name the place, because others may see the screen.
     soon: (x) => ({ title: "عندك ميعاد قريب", body: `الساعة ${x.at_time}` }),
     cancelled: (x) => ({ title: "ميعادك اتلغى", body: `ميعاد الساعة ${x.at_time} اتلغى. افتح الموقع واختار ميعاد تاني.` }),
   },
   en: {
-    called: (x) => ({ title: `It is your turn: number ${x.number}`, body: `Go to counter ${x.counter} at ${x.place}` }),
+    called: (x) => ({ title: `It is your turn: number ${x.number}`, body: noCounter(x.place) ? `Come in to ${x.place}. Your ticket says where to go.` : `Go to counter ${x.counter} at ${x.place}` }),
     near: (x) => ({ title: `Almost your turn: number ${x.number}`, body: `${["You are next", "1 person ahead of you", "2 people ahead of you"][x.ahead]} at ${x.place}. Come back now.` }),
     soon: (x) => ({ title: "You have an appointment soon", body: `At ${x.at_time}` }),
     cancelled: (x) => ({ title: "Your appointment was cancelled", body: `The one at ${x.at_time}. Open the site to choose another time.` }),

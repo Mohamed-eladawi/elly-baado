@@ -46,8 +46,10 @@ data structures project at Zewail City (CSAI 201).
   show a button for people who need help now.
 - **One email domain**: a place can accept only people whose confirmed email ends in the
   university's domain, with one number or appointment each. The place never sees the email.
-- **Papers**: the owner lists each service and its papers, and people see them before
-  they take a number.
+- **Set up from the name**: the site reads what a place is from its name, such as a
+  restaurant, a salon or a clinic, and picks its services and wording to match.
+- **Papers**: a university or an office lists each service and its papers, and people
+  see them before they take a number. Other places list only their services.
 - **All offices**: one page shows how busy each office is. The owner can compare the
   offices by waiting time, rating and no-shows, in numbers only. A place in another
   account, such as a doctor's own, can ask to be on the page without sharing its desk.

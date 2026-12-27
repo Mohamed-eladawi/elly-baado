@@ -6,7 +6,7 @@
     demo: { button: "Try the university example", names: { line: "One line", students: "Student affairs", money: "Cashier", support: "Counselling appointments", graduates: "Alumni office" }, group: "Example university", note: "This is an example. The offices, papers and numbers are made up.",
       services: [{ name: "Enrolment certificate", papers: ["University card", "Payment receipt"] }, { name: "Replace a lost card", papers: ["National ID", "Personal photo", "Payment receipt"] }, { name: "Postpone a term", papers: ["Signed request", "Supporting document", "University card"] }] },
     papers: { ask: "What do you need?", other: "Something else", title: "Papers you need", tick: "Tick what you have before you come.", left: (n) => (n === 0 ? "You have everything." : n === 1 ? "1 paper is still missing." : `${n} papers are still missing.`), none: "No papers needed.",
-      edit: "Services and papers", editNote: "People see the papers before they take a number.", name: "Service", list: "Papers, one on each line", add: "Add a service", remove: "Remove" },
+      plain: "Services", plainNote: "Write what you offer. People choose one when they take a number.", official: "Is this a university or an office, or inside one?", officialNote: "Shows more settings: papers people must bring, who can join, and a page for all the offices.", edit: "Services and papers", editNote: "People see the papers before they take a number.", name: "Service", list: "Papers, one on each line", add: "Add a service", remove: "Remove" },
     late: { ask: "I will be 10 minutes late", note: "Others go first for 10 minutes, then your place comes back. Once for each number.", on: (n) => `Your place is held for ${n} more min. Others go first until then.`, here: "I am here now", title: "Coming late", back: (n) => `back in ${n} min` },
     moveTo: "Send to another office", moveAsk: "Which office?", moveNote: "They keep the time they waited, and their phone shows the new number.", moved: (n) => `Sent. The new number is ${n}.`, wasMoved: "You were sent to this office. This is your new number.",
     quiet: (h) => `It is usually quietest around ${h}.`,
@@ -22,6 +22,14 @@
       make: "Put your places on one page", makeNote: "People open one page and see all your places. You can hide any of them from its settings.", name: "Name of the page", create: "Make the page", see: "Open the offices page", report: "Compare the offices", listed: "Show this place on the offices page", desk: "Open the desk" },
     report: { title: "Compare the offices", lead: "The last 30 days, in numbers only. No names appear here.", cols: { name: "Office", waiting: "Waiting now", people: "People", average: "Average wait", stars: "Rating", absent: "Did not come" }, longest: (name, wait) => `${name} has the longest wait: ${wait} on average.`, none: "Not enough yet", booked: (n) => `${n} booked` },
   });
+  SQ.TEXT.en.live.guess = { unknown: "Write what the place is in its name, like “Nour Restaurant”, and it sets itself up.", is: (name) => `Set up as: ${name}`, services: (list) => `People will choose from: ${list}. You can change this later.`, usual: (list) => `Add the usual ones: ${list}` };
+  SQ.TEXT.en.live.sorts = {
+    food: { name: "restaurant or café", services: ["Table for 2", "Table for 4", "Table for more than 4", "Takeaway"], ready: "Your table is ready. Speak to the staff.", collect: "Your order is ready. Come and collect it.", hall: "Please come in", station: (n) => `Staff ${n}` },
+    salon: { name: "salon", services: ["Haircut", "Shave", "Haircut and shave"], station: (n) => `Chair ${n}`, goTo: (n) => `Go to chair ${n}` },
+    pharmacy: { name: "pharmacy", services: ["Prescription", "Something without a prescription"] },
+    clinic: { name: "clinic", services: ["New visit", "Follow-up"], station: (n) => `Room ${n}`, goTo: (n) => `Go to room ${n}` },
+    campus: { name: "university or school", services: [] }, office: { name: "office or bank", services: [] }, shop: { name: "shop", services: [] },
+  };
   Object.assign(SQ.TEXT.en.live.status, { moved: "Sent to another office" });
   Object.assign(SQ.TEXT.en.live.errors, { email: "Sign in with the email this place asks for.", already: "You already have a number or an appointment here.", domain: "Write the part after @, like university.edu.eg.", taken: "This time has just been taken. Choose another one.", delayed: "You can do this once for each number.", hours: "Choose at least one day, and an end time after the start.", places: "You can have up to 20 places.", missing: "There is nothing with this code. Check it and try again." });
 
@@ -30,7 +38,7 @@
     demo: { button: "جرّب مثال لجامعة", names: { line: "طابور واحد", students: "شؤون الطلبة", money: "الخزنة", support: "مواعيد الدعم النفسي", graduates: "شؤون الخريجين" }, group: "جامعة للتجربة", note: "ده مثال. المكاتب والورق والأرقام مش حقيقية.",
       services: [{ name: "شهادة قيد", papers: ["كارنيه الجامعة", "إيصال الدفع"] }, { name: "بدل كارنيه ضايع", papers: ["البطاقة", "صورة شخصية", "إيصال الدفع"] }, { name: "تأجيل ترم", papers: ["طلب ممضي", "المستند اللي يثبت السبب", "كارنيه الجامعة"] }] },
     papers: { ask: "محتاج إيه؟", other: "حاجة تانية", title: "الورق المطلوب", tick: "علّم على اللي معاك قبل ما تيجي.", left: (n) => (n === 0 ? "معاك كل الورق." : n === 1 ? "ناقصك ورقة واحدة." : n === 2 ? "ناقصك ورقتين." : n <= 10 ? `ناقصك ${n} ورقات.` : `ناقصك ${n} ورقة.`), none: "مش محتاج ورق.",
-      edit: "الخدمات والورق", editNote: "الناس بتشوف الورق المطلوب قبل ما تاخد رقم.", name: "الخدمة", list: "الورق، كل ورقة في سطر", add: "ضيف خدمة", remove: "شيلها" },
+      plain: "الخدمات", plainNote: "اكتب اللي بتقدمه. الناس بتختار منه وهي بتاخد رقم.", official: "المكان ده جامعة أو مصلحة، أو جواها؟", officialNote: "هيظهرلك إعدادات زيادة: الورق المطلوب، ومين يقدر يدخل، وصفحة تجمع كل المكاتب.", edit: "الخدمات والورق", editNote: "الناس بتشوف الورق المطلوب قبل ما تاخد رقم.", name: "الخدمة", list: "الورق، كل ورقة في سطر", add: "ضيف خدمة", remove: "شيلها" },
     late: { ask: "هتأخر 10 دقايق", note: "غيرك هيدخل قبلك 10 دقايق، وبعدها مكانك يرجعلك. مرة واحدة لكل رقم.", on: (n) => `مكانك محجوز ${n} د كمان، وغيرك هيدخل قبلك لحد ساعتها.`, here: "أنا وصلت", title: "هيتأخروا", back: (n) => `راجع بعد ${n} د` },
     moveTo: "حوّله لمكتب تاني", moveAsk: "أنهي مكتب؟", moveNote: "وقت الانتظار بتاعه هيتحسبله، والرقم الجديد هيظهر على موبايله.", moved: (n) => `اتحوّل. رقمه الجديد ${n}.`, wasMoved: "اتحوّلت للمكتب ده، وده رقمك الجديد.",
     quiet: (h) => `أهدى وقت هنا غالبًا حوالي ${h}.`,
@@ -46,6 +54,14 @@
       make: "اجمع أماكنك في صفحة واحدة", makeNote: "الناس تفتح صفحة واحدة وتشوف كل أماكنك. وتقدر تخفي أي مكان من إعداداته.", name: "اسم الصفحة", create: "اعمل الصفحة", see: "افتح صفحة المكاتب", report: "قارن بين المكاتب", listed: "أظهر المكان ده في صفحة المكاتب", desk: "افتح المكتب" },
     report: { title: "قارن بين المكاتب", lead: "آخر 30 يوم بالأرقام بس. مفيش أسماء هنا.", cols: { name: "المكتب", waiting: "مستنيين دلوقتي", people: "عدد الناس", average: "متوسط الانتظار", stars: "التقييم", absent: "ما جوش" }, longest: (name, wait) => `أطول انتظار في ${name}: ${wait} في المتوسط.`, none: "لسه مفيش كفاية", booked: (n) => (n === 1 ? "حجز واحد" : n === 2 ? "حجزين" : n <= 10 ? `${n} حجوزات` : `${n} حجز`) },
   });
+  SQ.TEXT.ar.live.guess = { unknown: "اكتب نوع المكان في اسمه، زي \"مطعم النور\"، وهو يظبط نفسه لوحده.", is: (name) => `هيتظبط على إنه ${name}`, services: (list) => `الناس هتختار من: ${list}. وتقدر تغيّرها بعدين.`, usual: (list) => `ضيف المعتاد: ${list}` };
+  SQ.TEXT.ar.live.sorts = {
+    food: { name: "مطعم أو كافيه", services: ["ترابيزة لشخصين", "ترابيزة لـ4", "ترابيزة لأكتر من 4", "تيك أواي"], ready: "ترابيزتك جاهزة. كلّم الموظف.", collect: "طلبك جاهز. تعالى استلمه.", hall: "اتفضل", station: (n) => `موظف ${n}` },
+    salon: { name: "صالون", services: ["قص شعر", "حلاقة دقن", "شعر ودقن"], station: (n) => `كرسي ${n}`, goTo: (n) => `اتفضل على كرسي ${n}` },
+    pharmacy: { name: "صيدلية", services: ["صرف روشتة", "حاجة من غير روشتة"] },
+    clinic: { name: "عيادة", services: ["كشف", "إعادة"], station: (n) => `غرفة ${n}`, goTo: (n) => `اتفضل على غرفة ${n}` },
+    campus: { name: "جامعة أو مدرسة", services: [] }, office: { name: "مصلحة أو بنك", services: [] }, shop: { name: "محل", services: [] },
+  };
   Object.assign(SQ.TEXT.ar.live.status, { moved: "اتحوّل لمكتب تاني" });
   Object.assign(SQ.TEXT.ar.live.errors, { email: "سجّل دخول بالإيميل اللي المكان طالبه.", already: "معاك رقم أو ميعاد هنا بالفعل.", domain: "اكتب الجزء اللي بعد @، زي university.edu.eg.", taken: "الميعاد ده لسه متاخد. اختار غيره.", delayed: "تقدر تعمل كده مرة واحدة لكل رقم.", hours: "اختار يوم واحد على الأقل، وخلي وقت القفل بعد وقت الفتح.", places: "آخرك 20 مكان.", missing: "مفيش حاجة بالكود ده. راجعه وجرّب تاني." });
 })();

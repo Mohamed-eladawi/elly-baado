@@ -41,7 +41,7 @@ SQ.createOffices = function (x) {
   function askService() {
     if (!x.data.services?.length) return [];
     const options = [...x.data.services.map((s) => [s.name, s.name]), ["", x.L.papers.other]];
-    return [el("fieldset", { class: "ask-service" }, el("legend", {}, x.L.papers.ask), x.choices("service", options, service, (v) => { service = v; have = new Set(); x.draw(true); })), chosen() ? papers(chosen().papers) : null];
+    return [el("fieldset", { class: "ask-service" }, el("legend", {}, x.L.papers.ask), x.choices("service", options, service, (v) => { service = v; have = new Set(); x.draw(true); })), chosen() && x.data.services.some((s) => s.papers.length) ? papers(chosen().papers) : null];
   }
   const ticketPapers = () => {
     const mine = x.data.services?.find((s) => s.name === x.data.service);
@@ -158,7 +158,7 @@ SQ.createOffices = function (x) {
         el("div", { class: "actions" }, time("from", H.from, h.from, (v) => { h.from = v; }), time("to", H.to, h.to, (v) => { h.to = v; }),
           booking ? el("label", { class: "field" }, el("span", {}, H.every), x.select("every", H.every, [15, 20, 30, 45, 60, 90].map((n) => [n, x.t.min(n)]), h.every, (v) => { h.every = Number(v); })) : null),
         booking ? null : el("p", { class: "hint" }, H.note)) : null,
-      booking ? tick("help-on", x.L.help.option, draft.help !== null, (on) => { draft.help = on ? "" : null; x.draw(true); }) : null,
+      booking && (x.office() || x.sort() === "clinic") ? tick("help-on", x.L.help.option, draft.help !== null, (on) => { draft.help = on ? "" : null; x.draw(true); }) : null,
       booking && draft.help !== null ? field("help-phone", x.L.help.phone, draft.help, (v) => { draft.help = v; }, { type: "tel", maxLength: 20, dir: "ltr" }) : null,
       x.data.grouped ? tick("listed", x.L.offices.listed, draft.listed, (on) => { draft.listed = on; }) : null, saving());
   }
@@ -177,10 +177,11 @@ SQ.createOffices = function (x) {
   }
   function servicesForm() {
     draft ||= clone(x.data);
-    const P = x.L.papers;
-    return el("div", { class: "details" }, el("p", { class: "hint" }, P.editNote),
-      ...draft.services.map((s, i) => el("fieldset", { class: "service" }, field(`service-${i}`, P.name, s.name, (v) => { s.name = v; }, { maxLength: 40 }), field(`papers-${i}`, P.list, s.papers, (v) => { s.papers = v; }, { tag: "textarea", rows: 3 }),
+    const P = x.L.papers, usual = x.L.sorts[x.sort()]?.services || [];
+    return el("div", { class: "details" }, el("p", { class: "hint" }, x.office() ? P.editNote : P.plainNote),
+      ...draft.services.map((s, i) => el("fieldset", { class: "service" }, field(`service-${i}`, P.name, s.name, (v) => { s.name = v; }, { maxLength: 40 }), !x.office() ? null : field(`papers-${i}`, P.list, s.papers, (v) => { s.papers = v; }, { tag: "textarea", rows: 3 }),
         x.button(`service-no-${i}`, P.remove, () => { draft.services.splice(i, 1); x.draw(true); }, { class: "quiet" }))),
+      !draft.services.length && usual.length ? x.button("service-usual", x.L.guess.usual(usual.join(x.t.dir === "rtl" ? "، " : ", ")), () => { draft.services = usual.map((name) => ({ name, papers: "" })); x.draw(true); }) : null,
       draft.services.length < 12 ? x.button("service-add", P.add, () => { draft.services.push({ name: "", papers: "" }); x.draw(true); }) : null, saving());
   }
 
