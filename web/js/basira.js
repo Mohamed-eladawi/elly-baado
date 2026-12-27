@@ -14,8 +14,8 @@ SQ.toCsv = function (columns, rows) {
   return [columns, ...rows].map((row) => row.map(cell).join(",")).join("\r\n");
 };
 
-SQ.download = function (name, text) {
-  const url = URL.createObjectURL(new Blob(["\ufeff" + text], { type: "text/csv" }));
+SQ.download = function (name, text, type = "text/csv") {
+  const url = URL.createObjectURL(new Blob([(type === "text/csv" ? "\ufeff" : "") + text], { type }));
   SQ.el("a", { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };

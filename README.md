@@ -40,6 +40,22 @@ data structures project at Zewail City (CSAI 201).
   kinds appear.
 - **Contact us**: the phone, WhatsApp and email in the menu come from
   `web/js/support-config.js`. Empty ones are hidden.
+- **Appointments**: a place can work by appointment instead of a line. People choose a
+  time, change it or cancel it from their phone. The names and booking numbers never
+  appear on a hall screen, and reminders do not name the place. A counselling place can
+  show a button for people who need help now.
+- **One email domain**: a place can accept only people whose confirmed email ends in the
+  university's domain, with one number or appointment each. The place never sees the email.
+- **Papers**: the owner lists each service and its papers, and people see them before
+  they take a number.
+- **All offices**: one page shows how busy each office is. The owner can compare the
+  offices by waiting time, rating and no-shows, in numbers only. A place in another
+  account, such as a doctor's own, can ask to be on the page without sharing its desk.
+- **Moving between offices**: the desk sends a person to another office. They keep the
+  time they waited, and their phone shows the new number.
+- **Running late**: once for each number, a person can let others go first for ten minutes.
+- **Opening hours** and **the quiet hour**: a place can open and close by itself, and
+  shows when the wait is usually shortest.
 - **Place settings**: the name, the lines and who goes first. They are stored with
   the place and stay until its owner changes them.
 - **Hall screen**: the numbers being called, for any TV with a browser. It can say
@@ -149,7 +165,8 @@ Accounts use [Supabase](https://supabase.com), which stores the passwords and
 sends the confirmation emails. Without it, the sign-in window says accounts are
 not connected and the rest of the page works.
 
-1. Create a Supabase project and run `supabase/setup.sql` in its SQL editor.
+1. Create a Supabase project and run `supabase/setup.sql` in its SQL editor,
+   then `supabase/update-services.sql`. For appointment reminders, `supabase/reminders.sql` comes last.
 2. In the authentication settings, keep email confirmation on, set the minimum
    password length to 10, and add the website's address to the allowed redirects.
 3. Put the project URL and the **publishable** key in `web/js/accounts-config.js`.

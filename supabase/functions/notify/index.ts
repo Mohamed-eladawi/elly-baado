@@ -13,10 +13,15 @@ const words = {
   ar: {
     called: (x) => ({ title: `دورك جه: رقم ${x.number}`, body: `اتفضل على شباك ${x.counter} في ${x.place}` }),
     near: (x) => ({ title: `دورك قرّب: رقم ${x.number}`, body: `${["إنت اللي بعده", "قدامك شخص واحد", "قدامك شخصين"][x.ahead]} في ${x.place}. ارجع دلوقتي.` }),
+    // Appointments never name the place, because others may see the screen.
+    soon: (x) => ({ title: "عندك ميعاد قريب", body: `الساعة ${x.at_time}` }),
+    cancelled: (x) => ({ title: "ميعادك اتلغى", body: `ميعاد الساعة ${x.at_time} اتلغى. افتح الموقع واختار ميعاد تاني.` }),
   },
   en: {
     called: (x) => ({ title: `It is your turn: number ${x.number}`, body: `Go to counter ${x.counter} at ${x.place}` }),
     near: (x) => ({ title: `Almost your turn: number ${x.number}`, body: `${["You are next", "1 person ahead of you", "2 people ahead of you"][x.ahead]} at ${x.place}. Come back now.` }),
+    soon: (x) => ({ title: "You have an appointment soon", body: `At ${x.at_time}` }),
+    cancelled: (x) => ({ title: "Your appointment was cancelled", body: `The one at ${x.at_time}. Open the site to choose another time.` }),
   },
 };
 
@@ -32,11 +37,14 @@ async function siteKeys() {
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response(null, { headers });
   try {
-    const keys = await siteKeys(), due = await sql`select * from private.due_notices()`;
+    const keys = await siteKeys(), due = [...await sql`select * from private.due_notices()`, ...await sql`select * from private.due_reminders()`];
     await Promise.all(due.map(async (x) => {
       const message = JSON.stringify({ ...words[x.lang][x.kind](x), code: x.code });
       const answer = await send(x, message, keys, contact).catch(() => null);
-      if (answer?.status === 404 || answer?.status === 410) await sql`delete from private.watchers where ticket_id = ${x.ticket_id}`;
+      if (answer?.status === 404 || answer?.status === 410) {
+        if (x.booking_id) await sql`delete from private.booking_watchers where booking_id = ${x.booking_id}`;
+        else await sql`delete from private.watchers where ticket_id = ${x.ticket_id}`;
+      }
       else if (!answer?.ok) console.error("Not sent", answer?.status ?? "no answer");
     }));
     return Response.json({ sent: due.length }, { headers });

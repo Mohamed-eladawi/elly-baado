@@ -158,10 +158,54 @@
     && two.board.served === 1 && two.changed.join() === "2,1" && board.tickets[1].status === "waiting" && refused === 2);
   const waited = SQ.beforeWait({ came: [0, 60000, 120000], went: [600000, 300000 + 60000] });
   check("the wait before Elly Baado", waited.people === 2 && waited.average === 7.5 && waited.inside === 1 && SQ.beforeWait({ came: [], went: [] }).average === null);
+  const sunday = new Date(2026, 0, 4, 8, 0).getTime(), week = { days: [0, 1], from: 540, to: 660, every: 45 };
+  const times = SQ.slotTimes(week, sunday, [new Date(2026, 0, 4, 9, 45).getTime()], 7).map((x) => new Date(x)).map((d) => `${d.getDay()} ${d.getHours()}:${d.getMinutes()}`);
+  check("appointment times skip taken, past and closed ones", times.join() === "0 9:0,1 9:0,1 9:45" && SQ.slotTimes(week, sunday + 5400000, [], 1).length === 1);
+  check("opening hours", SQ.isOpen({ open: true, hours: week }, sunday + 3600000) && !SQ.isOpen({ open: true, hours: week }, sunday) && !SQ.isOpen({ open: true, hours: week }, sunday + 3 * 3600000)
+    && !SQ.isOpen({ open: true, hours: week }, sunday + 49 * 3600000) && !SQ.isOpen({ open: false }, sunday) && SQ.isOpen({ open: true }, sunday));
+  const hourRow = (hour, wait, days = 5) => ({ hour, wait, days, people: 20 });
+  check("the quiet hour needs enough days", SQ.quietHour([hourRow(9, 5), hourRow(11, 15), hourRow(14, 1, 2)]).hour === 9 && SQ.quietHour([hourRow(9, 5)]) === null && SQ.quietHour([hourRow(9, 5), hourRow(10, 6)]) === null);
+  const kept = SQ.liveOrder([{ ...line(1, 2, 9), hold: 1e9 + 1 }, line(2, 2, 5)], board, 1e9), back = SQ.liveOrder([{ ...line(1, 2, 9), hold: 1e9 }, line(2, 2, 5)], board, 1e9);
+  check("someone who is late is passed over, then gets their place back", kept.map((x) => x.id).join() === "2" && back.map((x) => x.id).join() === "1,2");
+  check("the calendar file does not name the place", /DTSTART:20260104T\d{6}Z/.test(SQ.calendarFile({ at: sunday, every: 45, id: "a", title: "Appointment" })) && SQ.calendarFile({ at: sunday, every: 45, id: "a", title: "Appointment" }).includes("SUMMARY:Appointment"));
   const shape = (x, path = "") => (x && typeof x === "object" ? Object.keys(x).sort().flatMap((k) => shape(x[k], `${path}.${k}`)) : [path]);
   check("both languages have the same words", shape(SQ.TEXT.en).join() === shape(SQ.TEXT.ar).join());
   check("text that looks like a formula is made safe in a CSV", SQ.toCsv(["a"], [["=1+1"], [-2]]) === "a\r\n'=1+1\r\n-2");
   }
 
-  document.getElementById("summary").textContent = failures ? `${failures} failed` : "All tests passed";
+  // The example university, kept in memory so nobody's own trial is touched.
+  const realStore = SQ.store, memory = {};
+  SQ.store = { get: (k) => memory[k] ?? null, set: (k, v) => { memory[k] = v; } };
+  let clock = new Date(2026, 0, 4, 8, 0).getTime();
+  const at = (code) => SQ.createTrial(() => clock, code), [a, b, c, d] = SQ.CAMPUS_CODES;
+  const key = (answer) => /awla:(\w+)/.exec(answer.error?.message || "")?.[1];
+  const names = SQ.TEXT.en.live.demo;
+  at(a).seedCampus({ names: names.names, services: names.services });
+  (async () => {
+    const mine = (await at(a).rpc("join_queue", { p_code: a, p_asked: "regular", p_service: "Enrolment certificate" })).data;
+    const late = await at(a).rpc("delay_ticket", { p_secret: mine, p_minutes: 10 }), twice = await at(a).rpc("delay_ticket", { p_secret: mine, p_minutes: 10 });
+    check("running late works once for each number", !late.error && key(twice) === "delayed");
+    await at(a).rpc("delay_ticket", { p_secret: mine, p_minutes: 0 });
+    for (let i = 0; i < 6; i++) await at(a).rpc("call_next", { p_code: a, p_counter: 1 });
+    const board = (await at(a).rpc("staff_board", { p_code: a })).data, here = board.tickets.find((x) => x.status === "called");
+    const shut = await at(a).rpc("transfer_ticket", { p_id: here.id, p_to: d });
+    await at(a).rpc("transfer_ticket", { p_id: here.id, p_to: b });
+    const followed = (await at(a).rpc("my_ticket", { p_secret: mine })).data;
+    check("a person sent to another office keeps their phone and their waiting time", key(shut) === "closed" && here.service === "Enrolment certificate" && followed.code === b && followed.moved && followed.status === "waiting" && followed.joined === here.joined && board.others.map((o) => o.code).join() === b);
+    const free = (await at(c).rpc("free_slots")).data, one = (await at(c).rpc("book_slot", { p_at: free[0], p_name: "Mona" })).data;
+    const taken = await at(c).rpc("book_slot", { p_at: free[0] });
+    await at(c).rpc("move_booking", { p_secret: one, p_at: free[1] });
+    const later = (await at(c).rpc("free_slots")).data;
+    const diary = (await at(c).rpc("staff_board", {})).data.bookings, booking = diary.find((x) => x.person === "Mona");
+    check("one person for each appointment, and a changed one is free again", key(taken) === "taken" && later.includes(free[0]) && !later.includes(free[1]) && booking.at === free[1] && !("secret" in booking));
+    const early = await at(c).rpc("set_booking", { p_id: booking.id, p_status: "done" });
+    clock = free[1] + 60000;
+    await at(c).rpc("set_booking", { p_id: booking.id, p_status: "done" });
+    check("a name is deleted when the visit ends", key(early) === "changed" && (await at(c).rpc("staff_board", {})).data.bookings.every((x) => x.person === null) && (await at(c).rpc("my_booking", { p_secret: one })).data.status === "done");
+    const all = (await at("DEMO").rpc("group_board", { p_name: "x" })).data.places, report = (await at("DEMO").rpc("group_report")).data;
+    check("the offices page and the comparison never carry names", all.length === 4 && report.length === 4 && !/person|Mona|label/.test(JSON.stringify([all, report])) && report[0].average > report[1].average);
+  })().catch((error) => check(`the example university (${error.message})`, false)).finally(() => {
+    SQ.store = realStore;
+    document.getElementById("summary").textContent = failures ? `${failures} failed` : "All tests passed";
+  });
 })();

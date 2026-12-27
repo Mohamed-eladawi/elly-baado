@@ -824,3 +824,45 @@ body[data-view="live"] #planner, body[data-view="planner"] #live { display: none
 @media (max-width: 420px) { .app .site-header { flex-wrap: nowrap; gap: .4rem; padding: .5rem .6rem; } .app .brand svg { display: none; } .app .brand { white-space: nowrap; } .app .tools { gap: .35rem; } }
 .place-form { display: grid; justify-items: start; gap: 1.1rem; } .place-form .field { width: min(26rem, 100%); } .place-form fieldset { display: grid; gap: .6rem; }
 [data-key="voice"] { background: transparent; color: #fff; border-color: #5d8784; }
+
+/* Appointments, papers and the offices page */
+.tick { display: flex; align-items: center; gap: .7rem; min-height: 2.75rem; cursor: pointer; }
+.tick input { width: 1.35rem; height: 1.35rem; flex: none; margin: 0; accent-color: var(--smart-line); }
+.field textarea { font: inherit; font-weight: 400; padding: .5rem .8rem; border: 1px solid #7f9794; border-radius: .5rem; width: 100%; background: var(--page); color: inherit; resize: vertical; }
+.ask-service, .book, .late, .help-now, .help-now > div, .transfer, .details { display: grid; gap: .8rem; justify-items: start; }
+.ask-service legend, .details legend, .place-form legend { font-weight: 600; margin-bottom: .5rem; }
+.papers { padding: .9rem 1.1rem; border-radius: .8rem; background: var(--paper); border: 1px solid var(--rule); }
+.papers [role="status"] { margin-top: .5rem; }
+.quiet-hour { font-weight: 600; }
+.late { gap: .4rem; }
+.times { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: .5rem; width: 100%; }
+.times [aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
+.book-yes { display: grid; gap: .7rem; width: 100%; padding: 1rem 1.1rem; border: 1px solid var(--rule); border-radius: .8rem; background: var(--paper); }
+.phone-ticket strong[dir="ltr"] { font-size: 1.2rem; letter-spacing: .08em; }
+[data-mode="join"] .phone-ticket.regular b { font-size: clamp(2.8rem, 14vw, 6rem); }
+.help-now button { border-color: var(--emergency); }
+.help-now > div { padding: 1rem 1.1rem; border-radius: .8rem; background: var(--bad); color: var(--on-bad); }
+.transfer { padding-top: .8rem; border-top: 1px solid #ffffff40; }
+[data-mode="desk"] .transfer button { background: transparent; color: #fff; border-color: #ffffff70; }
+.diary { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+.diary li { display: grid; grid-template-columns: 6rem minmax(0, 1fr) auto; align-items: center; gap: .4rem 1rem; padding: .6rem 0; border-bottom: 1px solid var(--rule); min-height: 4rem; }
+.diary .sure { grid-column: 1 / -1; }
+.diary .booked .at { background: #ffd65c; color: #12302f; border-radius: .3rem; padding: .3rem .5rem; justify-self: start; }
+.diary :is(.free, .closed) .at { font-weight: 400; color: var(--muted); }
+.days { display: flex; flex-wrap: wrap; gap: 0 1.3rem; }
+.details .field { width: min(24rem, 100%); } .details > .actions .field { width: auto; }
+.details .service { display: grid; gap: .7rem; justify-items: start; width: 100%; padding-bottom: 1rem; border-bottom: 1px solid var(--rule); }
+.door-line .hint { flex-basis: 100%; }
+.group-head { display: grid; gap: .4rem; }
+.offices { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); gap: 1rem; }
+.offices li { display: grid; gap: .5rem; align-content: start; justify-items: start; padding: 1.2rem 1.3rem; border-radius: .9rem; border: 1px solid var(--rule); background: var(--paper); }
+.offices .busy { font-size: 1.1rem; font-weight: 600; }
+.offices .shut .busy { color: var(--muted); font-weight: 400; }
+.offices a { margin-top: .3rem; }
+.report td:first-child a { color: inherit; font-weight: 600; }
+.report td, .report th { white-space: nowrap; }
+.wait-bar { display: grid; grid-template-columns: 7rem auto; gap: .6rem; align-items: center; }
+.wait-bar i { display: block; height: .8rem; border-start-end-radius: 4px; border-end-end-radius: 4px; background: var(--regular); }
+.wait-bar .most { background: var(--ordinary-line); }
+@media (max-width: 620px) { .diary li { grid-template-columns: 5.4rem minmax(0, 1fr); } .diary li > .actions { grid-column: 1 / -1; } .diary li:is(.free, .closed) { grid-template-columns: 5.4rem minmax(0, 1fr) auto; } .diary li:is(.free, .closed) > .actions { grid-column: auto; } }
+#live > a.button { justify-self: start; }

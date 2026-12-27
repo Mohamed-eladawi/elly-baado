@@ -1,11 +1,12 @@
 // The live queue: ?desk=CODE for the staff, ?join=CODE for a phone and
-// ?screen=CODE for the hall. Without a code it is the front page.
+// ?screen=CODE for the hall. ?all=CODE lists an owner's offices and ?admin=CODE
+// compares them. Without a code it is the front page.
 (function () {
   const el = SQ.el, $ = (id) => document.getElementById(id), root = $("live");
   const params = new URLSearchParams(location.search);
-  const mode = ["desk", "join", "screen"].find((key) => params.get(key)) || "start";
+  const mode = ["desk", "join", "screen", "all", "admin"].find((key) => params.get(key)) || "start";
   const code = (params.get(mode) || "").trim().toUpperCase();
-  const trial = SQ.createTrial(), onTrial = code === SQ.TRIAL_CODE;
+  const trial = SQ.createTrial(Date.now, code || SQ.TRIAL_CODE), onTrial = SQ.isTrial(code), onCampus = onTrial && (code !== SQ.TRIAL_CODE || mode === "all" || mode === "admin");
   const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
   const fromHash = new URLSearchParams(location.hash.slice(1));
   // A staff link opens the desk without an account. Its key stays on this device,
@@ -21,9 +22,9 @@
 
   let t, L, client = null, connected = false, user = null;
   let data = null, shown = "", problem = null, offline = false, busy = false, sure = null;
-  let places = null, form = { service: "one", names: ["", "", ""], name: "" }, settings = null, adding = false, editing = null, showAll = false, summary = null;
+  let places = null, form = { kind: "queue", service: "one", names: ["", "", ""], name: "" }, settings = null, adding = false, editing = null, showAll = false, summary = null;
   let counter = Number(SQ.store.get("counter")) || 1, gave = null;
-  let secret = SQ.store.get(`ticket-${code}`), voice = false, noVoice = false, spoken = null, cut = false, skipped = 0, staffList = null, staffMade = null, pushKey = null, alertState = null, lastStatus = null, rungFor = new Set(), rungAt = 0;
+  let secret = SQ.store.get(`ticket-${code}`), voice = false, noVoice = false, spoken = null, cut = false, skipped = 0, staffList = null, staffMade = null, pushKey = null, alertState = null, lastStatus = null, booking = SQ.store.get(`booking-${code}`), slots = null, quiet = null, group, rungFor = new Set(), rungAt = 0;
 
   const shell = SQ.createShell({ onLanguage: () => { t = shell.apply(); L = t.live; account.render(); planner.render(); draw(true); } });
   t = shell.apply(); L = t.live;
@@ -31,7 +32,7 @@
   const account = SQ.createAccountView({ button: $("account-button"), dialog: $("account"), text: () => t, onUser: (next) => { if (user && !next && away && !away.waiting() && !staff) away.forget(); user = next; places = data = null; refresh(); } });
 
   // ---- Talking to the queue ----
-  const DESK = new Set(["staff_board", "call_next", "set_ticket", "rate_ticket", "walk_in", "sync_desk", "set_open"]);
+  const DESK = new Set(["staff_board", "call_next", "set_ticket", "rate_ticket", "walk_in", "sync_desk", "set_open", "transfer_ticket", "set_booking", "close_slot"]);
   // The server always answers with a code, so an error without one never reached it.
   const noAnswer = (error) => !onTrial && !error?.code && !/awla:/.test(error?.message || "");
   const sendAway = async () => { skipped += await away.send((name, args) => rpc(name, { p_code: code, ...args })); tellPhones(); };
@@ -75,7 +76,7 @@
     const turn = ++asking;
     try {
       let next = data;
-      if (mode === "start") { if (user) places = await clientCall("my_places"); }
+      if (mode === "start") { if (user) { places = await clientCall("my_places"); group ??= await clientCall("my_group").catch(() => undefined); } }
       else if (mode === "desk") {
         if (onTrial || user || staff) {
           if (away?.waiting()) await sendAway();
@@ -84,8 +85,15 @@
         } else if (away?.board() && !navigator.onLine) throw new Error("offline");
       }
       else if (mode === "screen") next = await rpc("hall_screen", { p_code: code });
+      else if (mode === "all") next = await rpc("group_board", { p_group: code, ...(onTrial && { p_name: L.demo.group }) });
+      else if (mode === "admin") { if (onTrial || user) next = await rpc("group_report"); }
+      else if (booking) next = await rpc("my_booking", { p_secret: booking });
       else if (secret) next = await rpc("my_ticket", { p_secret: secret });
-      else next = await rpc("hall_screen", { p_code: code });
+      else {
+        next = await rpc("hall_screen", { p_code: code });
+        if (next.kind === "booking") slots = await rpc("free_slots", { p_code: code });
+        else if (next.kind && quiet === null) { quiet = false; rpc("wait_by_hour", { p_code: code }).then((rows) => { quiet = SQ.quietHour(rows) || false; draw(); }).catch(() => { /* only a hint */ }); }
+      }
       if (turn !== asking) return;   // a newer answer is on its way
       data = next; offline = cut = false;
       if (problem === "missing") problem = null;
@@ -95,6 +103,7 @@
       if (away && noAnswer(error) && away.board()) { data = away.board(); offline = cut = true; }
       else if (key === "other") offline = true;
       else if (mode === "desk" && staff && !user && key === "missing") { data = null; problem = "staffGone"; forgetDesk(); }
+      else if (mode === "join" && booking && key === "missing") { keepBooking(""); return refresh(); }
       else if (mode === "join" && secret && key === "missing") { secret = null; SQ.store.set(`ticket-${code}`, ""); return refresh(); }
       else if (connected || onTrial) problem = key;
     }
@@ -118,14 +127,14 @@
   // unless it looks different, and open menus and typing are left alone.
   function draw(force = false) {
     const active = document.activeElement;
-    if (!force && root.contains(active) && active.matches("select, input:not([type=radio])")) return;
+    if (!force && root.contains(active) && active.matches("select, textarea, input:not([type=radio], [type=checkbox])")) return;
     const key = active?.dataset?.key, caret = active?.selectionStart;
     const nodes = [
-      onTrial && mode !== "screen" ? el("p", { class: "live-banner" }, L.trialBanner) : null,
+      onTrial && mode !== "screen" ? el("p", { class: "live-banner" }, L.trialBanner, onCampus ? ` ${L.demo.note}` : null) : null,
       offline ? el("p", { class: "message bad", role: "status" }, cut ? L.away(away.waiting()) : L.offline) : null,
       skipped ? el("p", { class: "message bad", role: "status" }, L.skipped(skipped)) : null,
       problem ? el("p", { class: "message bad", role: "alert" }, L.errors[problem]) : null,
-      ...{ start: drawStart, desk: drawDesk, join: drawJoin, screen: drawScreen }[mode]().flat(),
+      ...{ start: drawStart, desk: drawDesk, join: drawJoin, screen: drawScreen, all: () => offices.board(), admin: () => (!onTrial && connected && !user ? [button("signin", t.account.signIn, () => account.open(), { class: "primary" })] : offices.report()) }[mode]().flat(),
     ].filter(Boolean);
     const box = el("div", {}, ...nodes);
     if (!force && box.innerHTML === shown) return;
@@ -170,7 +179,19 @@
     return node;
   }
 
+  // ---- Appointments, papers and the offices page (offices.js) ----
+  function keepBooking(made) { booking = made; SQ.store.set(`booking-${code}`, made); if (!made) data = null; }
+  const offices = SQ.createOffices({
+    get t() { return t; }, get L() { return L; }, get data() { return data; }, get secret() { return secret; }, get booking() { return booking; }, get user() { return user; }, account, code, onTrial,
+    act, button, choices, select, confirming, fold: (...args) => fold(...args), link: (query, label, cls) => link(query, label, cls), draw, refresh, keepBooking, download: SQ.download, remind: () => (onTrial ? null : drawAlert()),
+    ask: (key) => { sure = key; draw(true); }, fail: (key) => { problem = key; draw(true); }, closeFold: () => { opened = null; },
+    waitText: () => (problem ? "" : onTrial || connected ? t.account.wait : t.account.notReady),
+    loadSlots: () => { slots = null; rpc("free_slots", { p_code: code }).then((list) => { slots = list; draw(true); }).catch((error) => { problem = reason(error); draw(true); }); },
+  });
+
   // ---- Start page ----
+  function seedCampus() { trial.seedCampus({ names: L.demo.names, services: L.demo.services }); }
+  function startCampus() { seedCampus(); location.href = page({ all: SQ.TRIAL_CODE }); }
   function startTrial() {
     trial.seed({ name: L.demoName, lines: oneLine(), scores: [0, 0, 0] });
     SQ.store.set(`ticket-${SQ.TRIAL_CODE}`, "");
@@ -221,7 +242,7 @@
     const back = button("role-back", L.back, () => { role = null; draw(true); }, { class: "back" });
     const card = {
       owner: () => [el("h1", {}, L.ownerTitle), el("p", {}, L.ownerLead), connected ? null : el("p", { class: "hint" }, SQ.accountsNote(t)),
-        el("div", { class: "actions" }, ...(connected ? [button("signup", L.start, () => account.open("signUp"), { class: "primary big" }), button("signin", t.account.signIn, () => account.open(), { class: "big" })] : []), button("try", L.tryIt, startTrial, { class: "big" })), back],
+        el("div", { class: "actions" }, ...(connected ? [button("signup", L.start, () => account.open("signUp"), { class: "primary big" }), button("signin", t.account.signIn, () => account.open(), { class: "big" })] : []), button("try", L.tryIt, startTrial, { class: "big" }), button("campus", L.demo.button, startCampus, { class: "big" })), back],
       customer: () => [el("h1", {}, L.customerTitle), el("p", {}, L.customerLead), codeForm, back],
       none: () => [el("h1", {}, L.title), el("p", {}, L.lead), el("div", { class: "actions" }, pick("owner", { class: "primary big" }), pick("customer", { class: "big" }))],
     }[role || "none"]();
@@ -242,18 +263,31 @@
     };
     const add = el("form", { class: "place-form" },
       text("place-name", L.placeName, form.name, (v) => { form.name = v; }, "", 60), el("small", { class: "hint" }, L.placeNameHint),
-      el("fieldset", {}, el("legend", {}, L.splitAsk), choices("split", [["no", L.splitNo], ["yes", L.splitYes]], form.service === "one" ? "no" : "yes", (v) => { form.service = v === "no" ? "one" : "clinic"; draw(true); })),
+      group === undefined ? null : el("fieldset", {}, el("legend", {}, L.kindAsk), choices("kind", Object.entries(L.kinds), form.kind, (v) => { form.kind = v; form.service = "one"; draw(true); }), el("p", { class: "hint" }, L.kindNote[form.kind])),
+      form.kind === "booking" ? null : el("fieldset", {}, el("legend", {}, L.splitAsk), choices("split", [["no", L.splitNo], ["yes", L.splitYes]], form.service === "one" ? "no" : "yes", (v) => { form.service = v === "no" ? "one" : "clinic"; draw(true); })),
       form.service === "one" ? null : el("fieldset", {}, el("legend", {}, t.servicesTitle), choices("set", sets.map((k) => [k, t.services[k][0]]), form.service, (v) => { form.service = v; draw(true); })),
       ...(form.service === "one" ? [] : form.service === "custom" ? [0, 1, 2].map((i) => text(`line-${i}`, `${i + 1}`, form.names[i], (v) => { form.names[i] = v; }, t.services.mixed[i + 1])) : [el("p", { class: "hint" }, t.services[form.service].slice(1).join(t.dir === "rtl" ? "، " : ", "))]),
       el("button", { type: "submit", class: "primary", disabled: busy }, L.create));
     add.addEventListener("submit", async (event) => {
       event.preventDefault();
       const lines = form.service === "one" ? oneLine() : form.service === "custom" ? form.names.map((name, i) => name.trim() || t.services.mixed[i + 1]) : t.services[form.service].slice(1);
-      act("create_place", { p_name: form.name.trim(), p_lines: lines, p_scores: form.service === "one" ? [0, 0, 0] : SQ.SERVICE_SCORES[form.service] || SQ.SERVICE_SCORES.mixed }, (made) => { location.href = page({ desk: made }); });
+      act("create_place", { p_name: form.name.trim(), p_lines: lines, p_scores: form.service === "one" ? [0, 0, 0] : SQ.SERVICE_SCORES[form.service] || SQ.SERVICE_SCORES.mixed, ...(form.kind === "booking" && { p_kind: "booking" }) }, (made) => { location.href = page({ desk: made }); });
     });
     if (!places) return [el("p", {}, t.account.wait)];
     const list = places.length ? el("ul", { class: "places" }, ...places.map((p) => el("li", {}, el("a", { href: page({ desk: p.code }) }, el("b", {}, p.name), el("span", {}, L.waitingN(p.waiting)))))) : null;
-    return [list, places.length && !adding ? button("add-place", L.newPlace, () => { adding = true; draw(true); }, { class: "quiet" }) : add];
+    return [list, places.length && !adding ? button("add-place", L.newPlace, () => { adding = true; draw(true); }, { class: "quiet" }) : add, places.length ? drawGroup() : null].filter(Boolean);
+  }
+  // One page that lists all of an owner's places. Undefined means the database is not ready for it.
+  let groupName = "";
+  function drawGroup() {
+    const O = L.offices;
+    if (group === undefined) return null;
+    if (group) return el("div", { class: "actions" }, link({ all: group.code }, O.see), link({ admin: group.code }, O.report));
+    const input = el("input", { type: "text", maxLength: 60, required: true, value: groupName, oninput: () => { groupName = input.value; } });
+    input.dataset.key = "group-name";
+    const make = el("form", { class: "place-form" }, el("h2", {}, O.make), el("p", { class: "hint" }, O.makeNote), el("label", { class: "field" }, el("span", {}, O.name), input), el("button", { type: "submit", disabled: busy }, O.create));
+    make.addEventListener("submit", (event) => { event.preventDefault(); act("set_group", { p_name: groupName.trim() }, (made) => { group = made; }); });
+    return make;
   }
 
   // ---- The staff's desk ----
@@ -261,7 +295,7 @@
     if (problem === "staffGone") return [link({}, L.back)];
     if (!onTrial && connected && !user && !staff && !data) return [el("h1", {}, L.desk), el("p", {}, L.ownNote), button("signin", t.account.signIn, () => account.open(), { class: "primary" })];
     if (!data) return [el("p", {}, connected || onTrial ? t.account.wait : t.account.notReady)];
-    const order = SQ.liveOrder(data.tickets, data, data.now);
+    const order = SQ.liveOrder(data.tickets, data, data.now), booked = data.kind === "booking";
     const here = data.tickets.find((x) => x.status === "called" && x.counter === counter);
     const absent = data.tickets.filter((x) => x.status === "missed");
     const kinds = SQ.TYPES.map((k) => [k, lineName(k)]), levels = [1, 2, 3, 4, 5].map((n) => [n, n]);
@@ -274,7 +308,7 @@
       const first = x.urgency === 5;
       return el("li", { class: x.kind },
         el("b", { class: "num" }, String(x.number)),
-        el("div", { class: "who-waits" }, x.person ? el("strong", { dir: "auto" }, x.person) : null, x.kind === "regular" || !split() ? null : el("b", {}, lineName(x.kind)), el("span", { class: "hint" }, L.waited(minutes(x.joined, data.now))), x.asked ? el("b", { class: "reported" }, L.reported) : null),
+        el("div", { class: "who-waits" }, x.person ? el("strong", { dir: "auto" }, x.person) : null, x.kind === "regular" || !split() ? null : el("b", {}, lineName(x.kind)), x.service ? el("span", {}, x.service) : null, el("span", { class: "hint" }, L.waited(minutes(x.joined, data.now))), x.asked ? el("b", { class: "reported" }, L.reported) : null),
         el("div", { class: "actions" }, button(`first-${x.id}`, first ? L.undoFirst : L.makeFirst, () => rate(x, x.kind, first ? (x.kind === "vip" ? 3 : 2) : 5), { class: first ? "is-first" : "" }),
             button(`edit-${x.id}`, L.change, () => { editing = editing === x.id ? null : x.id; draw(true); }, { class: "quiet" })),
         editing !== x.id ? null : el("div", { class: "edit" },
@@ -284,21 +318,23 @@
     };
 
     return [
-      el("div", { class: "desk-head" }, el("h1", {}, data.name), data.open ? null : el("p", { class: "door" }, L.closedNow)),
+      el("div", { class: "desk-head" }, el("h1", {}, data.name), (booked ? data.open : SQ.isOpen(data, data.now)) ? null : el("p", { class: "door" }, L.closedNow)),
       tabs(),
       cut ? el("p", { class: "hint" }, L.awayNote) : null,
       drawReports(rate),
-      ...(tab === "share" ? [drawShare()] : tab === "place" ? drawPlace(owner, total, order.length) : [
+      ...(tab === "share" ? [drawShare()] : tab === "place" ? drawPlace(owner, total, order.length) : booked ? offices.diary() : [
         el("section", { class: "now" },
           el("div", { class: "now-at" }, el("span", {}, L.iAm), select("counter", L.iAm, Array.from({ length: 12 }, (_, i) => [i + 1, L.counterN(i + 1)]), counter, (v) => { counter = Number(v); SQ.store.set("counter", v); draw(true); })),
-          here ? el("div", { class: `now-ticket ${here.kind}` }, el("span", {}, L.nowHere), el("b", {}, String(here.number)), here.person ? el("strong", { dir: "auto" }, here.person) : null) : el("p", { class: "now-free" }, order.length ? L.free : L.nobody),
+          here ? el("div", { class: `now-ticket ${here.kind}` }, el("span", {}, L.nowHere), el("b", {}, String(here.number)), here.person ? el("strong", { dir: "auto" }, here.person) : null, here.service ? el("span", {}, here.service) : null) : el("p", { class: "now-free" }, order.length ? L.free : L.nobody),
           el("div", { class: "actions" },
             button("next", here ? L.callNext : L.callFirst, () => act("call_next", { p_code: code, p_counter: counter }), { class: "light big", disabled: order.length === 0 }),
-            ...(here ? [button("done", L.finished, () => act("set_ticket", { p_id: here.id, p_status: "done" })), button("missed", L.missed, () => act("set_ticket", { p_id: here.id, p_status: "missed" }))] : []))),
+            ...(here ? [button("done", L.finished, () => act("set_ticket", { p_id: here.id, p_status: "done" })), button("missed", L.missed, () => act("set_ticket", { p_id: here.id, p_status: "missed" }))] : [])),
+          offices.transfer(here)),
         el("section", { class: "in-line" },
           el("div", { class: "line-head" }, el("h2", {}, L.waitingN(order.length)), button("walk", L.addWalkIn, () => act("walk_in", { p_code: code, p_kind: "regular", p_urgency: 2 }, (n) => { gave = n; }))),
           gave ? el("p", { role: "status" }, L.gave(gave)) : null,
           order.length ? el("ol", { class: "waiting" }, ...order.map(waiting)) : null),
+        offices.lateList(),
         absent.length ? el("section", { class: "in-line" }, el("h2", {}, L.missedTitle), el("ul", { class: "absent" }, ...absent.map((x) => el("li", {}, el("b", {}, String(x.number)), x.person ? el("span", { dir: "auto" }, x.person) : null, button(`back-${x.id}`, L.bringBack, () => act("set_ticket", { p_id: x.id, p_status: "waiting" })))))) : null,
       ]),
     ];
@@ -308,7 +344,7 @@
   let tab = "line", opened = null;
   function tabs() {
     return el("div", { class: "tabs", role: "group" }, ...Object.entries(L.tabs).map(([key, label]) => {
-      const node = button(`tab-${key}`, label, () => { tab = key; opened = sure = null; draw(true); });
+      const node = button(`tab-${key}`, key === "line" && data.kind === "booking" ? L.diary.tab : label, () => { tab = key; opened = sure = null; draw(true); });
       node.setAttribute("aria-pressed", String(tab === key));
       return node;
     }));
@@ -321,16 +357,21 @@
     return el("section", { class: "fold" }, el("h2", {}, head), isOpen ? el("div", { class: "fold-body" }, body()) : null);
   }
   function drawPlace(owner, total, waitingNow) {
+    const booked = data.kind === "booking", taking = booked ? data.open : SQ.isOpen(data, data.now);
     return [
-      el("dl", { class: "totals" }, total(L.joinedToday, data.joined), total(t.waiting, waitingNow), total(t.served, data.served), total(t.avgWait, data.average === null ? "0" : t.min(Math.round(data.average)))),
-      el("p", { class: "door-line" }, el("span", { class: data.open ? "door open" : "door" }, data.open ? L.openNow : L.closedNow), button("door", data.open ? L.closeDoor : L.openDoor, () => act("set_open", { p_code: code, p_open: !data.open }))),
+      booked ? null : el("dl", { class: "totals" }, total(L.joinedToday, data.joined), total(t.waiting, waitingNow), total(t.served, data.served), total(t.avgWait, data.average === null ? "0" : t.min(Math.round(data.average)))),
+      el("p", { class: "door-line" }, data.hours && !booked ? el("span", { class: "hint" }, offices.hoursLine(data.hours)) : null, el("span", { class: taking ? "door open" : "door" }, taking ? L.openNow : L.closedNow), button("door", data.open ? L.closeDoor : L.openDoor, () => act("set_open", { p_code: code, p_open: !data.open }))),
       el("div", { class: "folds" }, ...[
         data.joined ? fold("today", L.today, drawToday) : null,
         ...(owner ? [
           fold("settings", L.settings, drawSettings, () => { settings = { name: data.name, lines: [...data.lines], rule: ruleInUse() }; }),
+          data.kind ? fold("hours", L.hours.title, offices.hoursForm, offices.reset) : null,
+          data.kind === "queue" ? fold("services", L.papers.edit, offices.servicesForm, offices.reset) : null,
+          data.kind ? fold("access", L.access.title, offices.accessForm, offices.reset) : null,
+          data.kind && !onTrial && !data.group?.own ? fold("join", L.join.title, offices.joinForm) : null,
           onTrial ? null : fold("staff", L.staff.title, drawStaff, openStaff),
           fold("end", L.endDay, drawEnd, () => { summary = null; if (data.joined || data.day > 1) openSummary(); }),
-          fold("before", L.before.title, drawBefore),
+          booked ? null : fold("before", L.before.title, drawBefore),
         ] : []),
       ].filter(Boolean)),
     ];
@@ -372,7 +413,7 @@
     const node = el("form", { class: "place-settings" },
       text("set-name", L.placeName, settings.name, 60, (v) => { settings.name = v; }),
       !split() ? null : el("fieldset", {}, el("legend", {}, t.servicesTitle), el("div", { class: "line-names" }, ...settings.lines.map((line, i) => text(`set-line-${i}`, L.lineRank[i], line, 24, (v) => { settings.lines[i] = v; })))),
-      el("fieldset", {}, el("legend", {}, L.ruleTitle), choices("rule", Object.entries(L.rules), settings.rule, (v) => { settings.rule = v; draw(true); }), el("p", { class: "hint" }, L.ruleNote[settings.rule])),
+      data.kind === "booking" ? null : el("fieldset", {}, el("legend", {}, L.ruleTitle), choices("rule", Object.entries(L.rules), settings.rule, (v) => { settings.rule = v; draw(true); }), el("p", { class: "hint" }, L.ruleNote[settings.rule])),
       el("div", { class: "actions" }, el("button", { type: "submit", class: "primary", disabled: busy }, L.save), button("set-close", L.no, () => { opened = null; draw(true); })));
     node.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -388,7 +429,7 @@
       onTrial ? null : el("div", { class: "poster" }, el("strong", {}, data.name), qr(joinUrl()), el("span", {}, L.scan), el("span", {}, L.orCode(code))),
       onTrial || !local ? null : el("p", { class: "message bad" }, L.localQr),
       el("div", { class: "actions" }, onTrial ? null : button("print", L.print, () => print()),
-        link({ join: code }, L.openPhone, "button", true), link({ screen: code }, L.openScreen, "button", true)));
+        link({ join: code }, L.openPhone, "button", true), data.kind === "booking" ? null : link({ screen: code }, L.openScreen, "button", true)), data.kind === "booking" ? el("p", { class: "hint" }, L.diary.noScreen) : null);
   }
 
   // ---- Links for the staff ----
@@ -455,13 +496,16 @@
     return { name: `elly-baado-${code.toLowerCase()}.csv`, text: SQ.toCsv(["arrival", "number", "service", "urgency", "wait_minutes", "service_minutes", "counter", "result"], rows) };
   }
   function drawEnd() {
+    const again = onTrial ? button("restart", L.endTrial, onCampus ? startCampus : startTrial, { class: "quiet" }) : button("delete", L.deletePlace, () => { sure = "delete"; draw(true); }, { class: "quiet" });
+    const gone = () => confirming("delete", L.deleteSure, L.deleteYes, L.no, () => act("delete_place", { p_code: code }, () => { location.href = location.pathname; }));
+    if (data.kind === "booking") return el("div", { class: "end" }, again, gone());
     return el("div", { class: "end" }, el("p", { class: "hint" }, data.joined || data.day > 1 ? L.history : L.noHistory),
       drawSummary(),
       el("div", { class: "actions" }, SQ.basiraButton(t, historyFile), button("csv", t.csv, async () => { try { const file = await historyFile(); SQ.download(file.name, file.text); } catch (error) { problem = reason(error); draw(true); } })),
       confirming("day", L.newDaySure, L.yes, L.no, () => act("new_day", { p_code: code }, () => { gave = null; })) || el("div", { class: "actions" },
         button("new-day", L.newDay, () => { sure = "day"; draw(true); }),
-        onTrial ? button("restart", L.endTrial, startTrial, { class: "quiet" }) : button("delete", L.deletePlace, () => { sure = "delete"; draw(true); }, { class: "quiet" })),
-      confirming("delete", L.deleteSure, L.deleteYes, L.no, () => act("delete_place", { p_code: code }, () => { location.href = location.pathname; })));
+        again),
+      gone());
   }
 
   // ---- A customer's phone ----
@@ -481,20 +525,23 @@
   }
   function drawJoin() {
     if (!data) return [el("p", {}, problem ? "" : onTrial || connected ? t.account.wait : t.account.notReady), problem ? link({}, L.back) : null];
+    if (data.kind === "booking") return offices.bookPhone(slots);
     if (!secret || data.number === undefined) {
-      if (!data.open) return [el("h1", {}, data.name), el("p", {}, L.closedForNow)];
-      return [el("h1", {}, data.name), el("p", {}, L.waitingN(data.waiting)),
-        nameField(), button("take", L.takeNumber, () => { sound(0); const name = person.trim(); act("join_queue", { p_code: code, p_asked: "regular", ...(name && { p_name: name }) }, (made) => { secret = made; data = null; SQ.store.set(`ticket-${code}`, made); }); }, { class: "primary big" }), el("p", { class: "hint" }, L.urgentLater)];
+      const facts = [data.hours ? el("p", { class: "hint" }, offices.hoursLine(data.hours)) : null, quiet ? el("p", { class: "quiet-hour" }, L.quiet(offices.hourName(quiet.hour))) : null];
+      if (!data.open) return [el("h1", {}, data.name), el("p", {}, L.closedForNow), ...facts, ...offices.askService()];
+      return [el("h1", {}, data.name), el("p", {}, L.waitingN(data.waiting)), ...facts, ...offices.askService(),
+        ...(offices.gate() ? [offices.gate()] : !offices.ready() ? [] : [nameField(), button("take", L.takeNumber, () => { sound(0); const name = person.trim(); act("join_queue", { p_code: code, p_asked: "regular", ...offices.serviceArgs(), ...(name && { p_name: name }) }, (made) => { secret = made; data = null; SQ.store.set(`ticket-${code}`, made); }); }, { class: "primary big" }), el("p", { class: "hint" }, L.urgentLater)])];
     }
     const again = button("again", L.again, () => { secret = data = lastStatus = null; SQ.store.set(`ticket-${code}`, ""); refresh(); });
     const ticket = (cls, ...inside) => el("div", { class: `phone-ticket ${cls}` }, el("span", {}, data.name), el("small", {}, L.yourNumber), el("b", {}, String(data.number)), ...inside);
     if (data.status === "called") return [ticket("called", el("strong", { role: "alert" }, L.yourTurn), el("strong", {}, L.goTo(data.counter)))];
-    if (data.status !== "waiting") return [ticket("over", el("span", {}, { done: L.thanks, missed: L.youMissed, left: L.youLeft }[data.status])), data.status === "done" ? drawStars() : null, data.status === "missed" ? null : again];
-    const mine = SQ.liveOrder([data], data, data.now)[0].parts;
+    if (data.status !== "waiting") return [ticket("over", el("span", {}, { done: L.thanks, missed: L.youMissed, left: L.youLeft, moved: L.status.moved }[data.status])), data.status === "done" ? drawStars() : null, data.status === "missed" ? null : again];
+    const mine = SQ.liveOrder([{ ...data, hold: null }], data, data.now)[0].parts;
     const rows = ["urgency", "waiting", "service", "boost"].filter((k) => mine[k] > 0);
     return [
+      data.moved ? el("p", { class: "message", role: "status" }, L.wasMoved) : null,
       ticket(data.kind, el("strong", { role: "status" }, L.ahead(data.ahead)), data.estimate ? el("span", {}, L.estimate(data.estimate)) : null, el("small", {}, L.mayChange)),
-      drawAlert(), drawUrgent(),
+      drawAlert(), offices.late(), drawUrgent(), offices.ticketPapers(),
       fold("why", L.why, () => el("div", { class: "phone-why" }, data.urgency === 5 ? el("p", {}, L.youFirst) : null, el("dl", {}, ...rows.flatMap((k) => {
         const bar = el("i", {}); bar.style.width = `${(mine[k] / mine.total) * 100}%`;
         return [el("dt", {}, k === "service" ? `${L.whyRow[k]} (${lineName(data.kind)})` : L.whyRow[k]), el("dd", {}, bar, el("b", {}, mine[k].toFixed(1)))];
@@ -508,13 +555,13 @@
   const asApp = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
   const canNotify = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
   function drawAlert() {
-    if (SQ.store.get(`alert-${code}`) === secret) return el("p", { class: "alert-on", role: "status" }, L.alert.on);
-    const open = el("p", {}, L.keepOpen);
+    if (SQ.store.get(`alert-${code}`) === (booking || secret)) return el("p", { class: "alert-on", role: "status" }, booking ? L.book.remindOn : L.alert.on);
+    const open = booking ? null : el("p", {}, L.keepOpen);
     if (!pushKey) return open;
     if (apple && !asApp) return el("section", { class: "alert" }, open, el("p", {}, L.alert.iphone));
     if (!canNotify) return open;
     if (alertState === "denied" || Notification.permission === "denied") return el("section", { class: "alert" }, open, el("p", {}, L.alert.denied));
-    return el("section", { class: "alert" }, el("p", {}, L.alert.ask), button("alert", L.alert.turnOn, turnOnAlert, { class: "primary" }), alertState === "failed" ? el("p", { role: "alert" }, L.alert.failed) : null);
+    return el("section", { class: "alert" }, booking ? null : el("p", {}, L.alert.ask), button("alert", booking ? L.book.remind : L.alert.turnOn, turnOnAlert, { class: "primary" }), alertState === "failed" ? el("p", { role: "alert" }, L.alert.failed) : null);
   }
   async function turnOnAlert() {
     alertState = null;
@@ -524,15 +571,15 @@
       const old = await site.pushManager.getSubscription();
       if (old && String(new Uint8Array(old.options.applicationServerKey || [])) !== String(raw)) await old.unsubscribe();
       const { endpoint, keys } = (await site.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw })).toJSON();
-      await rpc("watch_ticket", { p_secret: secret, p_endpoint: endpoint, p_p256dh: keys.p256dh, p_auth: keys.auth, p_lang: spokenLang() });
-      SQ.store.set(`alert-${code}`, secret);
+      await rpc(booking ? "watch_booking" : "watch_ticket", { p_secret: booking || secret, p_endpoint: endpoint, p_p256dh: keys.p256dh, p_auth: keys.auth, p_lang: spokenLang() });
+      SQ.store.set(`alert-${code}`, booking || secret);
     } catch { alertState = "failed"; }
     draw(true);
   }
   // On an iPhone the Home Screen copy starts with empty storage, so the page's address
   // carries the ticket for it. The part after # is never sent to any server.
   function carryTicket() {
-    if (mode === "join" && !onTrial && apple && !asApp) history.replaceState(null, "", location.pathname + location.search + (secret ? `#ticket=${secret}` : ""));
+    if (mode === "join" && !onTrial && apple && !asApp && !fromHash.has("access_token")) history.replaceState(null, "", location.pathname + location.search + (booking ? `#booking=${booking}` : secret ? `#ticket=${secret}` : ""));
   }
 
   // Telling the staff is separate from taking a number, and never moves anyone by itself.
@@ -548,6 +595,7 @@
   // ---- The hall's screen ----
   function drawScreen() {
     if (!data) return [el("p", {}, problem ? "" : onTrial || connected ? t.account.wait : t.account.notReady)];
+    if (data.kind === "booking") return [el("h1", {}, data.name), el("p", {}, L.diary.noScreen)];
     return [
       el("div", { class: "screen-head" }, el("h1", {}, data.name), button("voice", voice ? L.quiet : L.announce, toggleVoice)),
       voice ? el("p", { role: "status" }, noVoice ? L.noVoice : L.voiceOn) : null,
@@ -652,7 +700,7 @@
   }
   function noticeCalls() {
     if (mode === "desk" && data) noticeReports();
-    if (mode === "join" && data?.status) {
+    if (mode === "join" && data?.status && !data.booking) {
       if (data.status === "called" && lastStatus && lastStatus !== "called") { sound(); navigator.vibrate?.([300, 120, 300]); }
       lastStatus = data.status;
       if (!onTrial) keepTicket(data, code);
@@ -690,17 +738,19 @@
   // ---- Start ----
   account.render();
   planner.render();
-  if (onTrial && !trial.exists()) problem = "missing";
+  if (onCampus && !trial.campusExists()) { seedCampus(); secret = booking = ""; }
+  if (onTrial && !onCampus && !trial.exists()) problem = "missing";
   draw(true);
   if (onTrial) refresh();
   if (mode === "join" && !secret && UUID.test(fromHash.get("ticket") || "")) { secret = fromHash.get("ticket"); SQ.store.set(`ticket-${code}`, secret); }
+  if (mode === "join" && !booking && UUID.test(fromHash.get("booking") || "")) keepBooking(fromHash.get("booking"));
   if ("serviceWorker" in navigator && isSecureContext && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => { /* the site works without it */ });
   SQ.liveUse = (newClient) => { client = newClient;
     if (mode === "join" && !onTrial) rpc("push_key").then((key) => { pushKey = key; draw(); }).catch(() => { /* no notifications yet */ });
     connected = Boolean(client); account.use(client); draw(true); if (mode === "start") checkTicket(); else if (!(mode === "desk" && !user && !staff)) refresh(); };
   const connect = () => SQ.connectAccounts().then(SQ.liveUse).catch(() => { setTimeout(connect, 10000); offline = mode !== "start" && !onTrial; if (away?.board()) { data = away.board(); cut = true; } draw(true); });
   connect();
-  addEventListener("storage", (event) => { if (onTrial && event.key === "awla-trial") refresh(); });
+  addEventListener("storage", (event) => { if (onTrial && event.key?.startsWith("awla-trial")) refresh(); });
   if ("speechSynthesis" in window) speechSynthesis.getVoices();   // the list loads in the background
   // Browsers allow sound only after the first press on the page.
   if (mode === "desk") for (const kind of ["pointerdown", "keydown"]) addEventListener(kind, () => sound(0), { once: true });

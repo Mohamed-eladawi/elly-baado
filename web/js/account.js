@@ -67,7 +67,8 @@ SQ.createAccountView = function ({ button, dialog, text, getSettings, useSetting
   const focusField = () => ([...dialog.querySelectorAll(".field input")].find((input) => !input.value) || dialog.querySelector(".field input"))?.focus();
   function go(next) { mode = next; say(null); render(); focusField(); }
 
-  const returnTo = () => location.href.split(/[?#]/)[0];
+  // The link in the email comes back to the place someone was joining.
+  const returnTo = () => { const at = new URLSearchParams(location.search).get("join"); return location.href.split(/[?#]/)[0] + (/^[A-Z0-9]{4,6}$/i.test(at || "") ? `?join=${at}` : ""); };
   const submit = {
     signIn: (f) => send(() => client.auth.signInWithPassword({ email: f.email, password: f.password }), () => { SQ.rememberEmail(f.email, keep); dialog.close(); }),
     signUp(f) {
